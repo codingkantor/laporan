@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { jsPDF } from 'jspdf';
+import { autoTable } from 'jspdf-autotable';
+import { generatePdf } from '../js/services/pdf.js';
+import { newReport } from '../js/lib/report-model.js';
+
+const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const deps = { jsPDF, autoTable };
+
+function tenDayReport() {
+  const r = newReport({ id: 'r1', userId: 'u', userName: 'Melsi Solin Syauta', today: '2026-09-16' });
+  Object.assign(r, {
+    nomorSurat: 'T-112/8109/VS.330/2026', kegiatan: 'Pendataan Survei Kesejahteraan Tahun 2026',
+    pembebanan: 'GG.8130.BMA,005 052 A 524113', tanggalMulai: '2026-09-07', tanggalSelesai: '2026-09-16',
+    tempatTugas: [{ desaId: 'a', desa: 'Leksula', kecamatan: 'Leksula' }, { desaId: 'b', desa: 'Waewali', kecamatan: 'Leksula' }],
+  });
+  r.days = Array.from({ length: 10 }, (_, i) => ({
+    date: `2026-09-${String(7 + i).padStart(2, '0')}`, desaId: 'a',
+    rows: Array.from({ length: 4 }, (_, j) => ({ jamMulai: '08:00', jamSelesai: '10:00',
+      kegiatan: `Melakukan Pencacahan di Desa Leksula ${j}`,
+      hasil: 'Data SKP sebanyak 3 (sampel) rumah tangga berhasil dicacah, dengan rincian 2 rumah tangga sampel dan 1 sampel pengganti' })),
+  }));
+  r.fotoSections = r.tempatTugas.map((t, s) => ({
+    desaId: t.desaId, judul: `Dokumentasi Kegiatan Pendataan di Desa ${t.desa}`,
+    groups: [{ judul: `Sampai di Desa ${t.desa}`, photos: [{ id: `p${s}a`, order: 1 }] },
+      { judul: `Kegiatan Pendataan di Desa ${t.desa}`, photos: [{ id: `p${s}b`, order: 1 }, { id: `p${s}c`, order: 2 }, { id: `p${s}d`, order: 3 }] },
+      { judul: 'Kosong', photos: [] }],
+  }));
+  return r;
+}
+
+const images = new Map(['p0a', 'p0b', 'p0c', 'p0d', 'p1a', 'p1b', 'p1c', 'p1d']
+  .map((id) => [id, { dataUrl: TINY_PNG, width: 4, height: 3 }]));
+
+const pageCount = (s) => (s.match(/\/Type \/Page\b/g) || []).length;
+
+test('generates multi-page pdf for 10-day report', async () => {
+  const blob = generatePdf(tenDayReport(), { fullName: 'Melsi Solin Syauta', signature: TINY_PNG }, images, deps);
+  const buf = Buffer.from(await blob.arrayBuffer());
+  const text = buf.toString('latin1');
+  assert.match(text, /^%PDF-/);
+  assert.ok(pageCount(text) >= 3, `pages: ${pageCount(text)}`);
+  mkdirSync('tests/out', { recursive: true });
+  writeFileSync('tests/out/sample.pdf', buf);
+});
+
+test('empty optional fields do not throw', () => {
+  const r = newReport({ id: 'r2', userId: 'u', userName: 'A', today: '2026-09-16' });
+  assert.doesNotThrow(() => generatePdf(r, { fullName: 'A', signature: '' }, new Map(), deps));
+});
+
+test('missing photo image is skipped, not thrown', () => {
+  assert.doesNotThrow(() => generatePdf(tenDayReport(), { fullName: 'A', signature: '' }, new Map(), deps));
+});

@@ -6,5 +6,10 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "test:rules": "firebase emulators:exec --only firestore \"node --test tests/rules/rules.test.js\""
+  },
+  "devDependencies": {
+    "jspdf": "4.2.1",
+    "jspdf-autotable": "5.0.9",
+    "signature_pad": "5.1.9"
   }
 }
