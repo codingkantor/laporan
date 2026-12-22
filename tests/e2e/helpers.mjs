@@ -29,7 +29,9 @@ export async function newPage(browser) {
 export const signIn = (page, email, sub) => page.evaluate(([e, s]) => window.__e2eSignIn(e, s), [email, sub]);
 
 // Tulis dokumen Firestore tanpa aturan keamanan (akses "owner" emulator).
-const toValue = (v) => Array.isArray(v) ? { arrayValue: { values: v.map(toValue) } }
+const toValue = (v) => v === null ? { nullValue: null }
+  : v instanceof Date ? { timestampValue: v.toISOString() }
+  : Array.isArray(v) ? { arrayValue: { values: v.map(toValue) } }
   : typeof v === 'boolean' ? { booleanValue: v }
     : typeof v === 'number' ? { integerValue: String(v) }
       : v && typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toValue(x)])) } }
@@ -61,4 +63,17 @@ export async function drawSignature(page) {
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(box.x + 30 + i * 20, box.y + 100 + (i % 2 ? -30 : 30));
   await page.mouse.up();
+}
+
+// Apps Script palsu: config.js disajikan dengan GATEWAY_URL https, dan permintaan ke sana dijawab handler(body).
+export async function fakeGateway(page, handler) {
+  const { readFile } = await import('node:fs/promises');
+  const config = (await readFile(new URL('../../js/config.js', import.meta.url), 'utf8'))
+    .replace(/GATEWAY_URL = '[^']*'/, "GATEWAY_URL = 'https://gateway.test/exec'");
+  await page.route('**/js/config.js', (r) => r.fulfill({ body: config, contentType: 'text/javascript' }));
+  await page.route('https://gateway.test/**', async (r) => {
+    const out = await handler(JSON.parse(r.request().postData()));
+    r.fulfill({ body: JSON.stringify({ ok: true, ...out }), contentType: 'application/json' });
+  });
+  await page.reload();
 }

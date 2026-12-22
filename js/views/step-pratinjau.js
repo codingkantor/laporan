@@ -1,6 +1,6 @@
 // Langkah 4: Pratinjau HTML mirip A4 + Unduh & Simpan PDF (blueprint §7.2 Langkah 4, §7.5).
 // Bukan iframe PDF: Chrome Android tidak bisa menampilkan PDF di dalam iframe.
-import { html, icon, on, toast, confirmDialog, loadScript } from '../ui.js';
+import { html, icon, on, toast, confirmDialog, loadScript, downloadBlob } from '../ui.js';
 import { state } from '../state.js';
 import { validateReport } from '../lib/report-model.js';
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
@@ -16,7 +16,7 @@ const cell = (c) => typeof c === 'object'
   ? html`<td rowspan="${c.rowSpan}" class="border border-black p-1 align-top">${c.content}</td>`
   : html`<td class="border border-black p-1 align-top">${c}</td>`;
 
-function a4(r, profile) {
+export function a4(r, profile) {
   const ident = [
     ['Kegiatan', r.kegiatan], ['Nomor Surat Tugas', r.nomorSurat], ['Tempat Tugas', formatTempatTugas(r.tempatTugas)],
     ['Tanggal Tugas', r.tanggalMulai ? formatTanggalTugas(r.tanggalMulai, r.tanggalSelesai || r.tanggalMulai) : ''],
@@ -102,13 +102,7 @@ async function makePdf(ctx) {
   const blob = generatePdf(r, state.profile, images, { jsPDF: window.jspdf.jsPDF, autoTable: window.autoTable });
   const fileName = pdfFileName(r);
 
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = fileName;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  downloadBlob(blob, fileName);
 
   ctx.change((x) => { x.status = 'selesai'; }, { keepStatus: true, now: true, redraw: true });
   await queuePdf(r, blob, fileName);

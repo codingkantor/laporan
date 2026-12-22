@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, newPage, signIn, ownerSet, waitDoc } from './helpers.mjs';
+import { setup, newPage, signIn, ownerSet, waitDoc, fakeGateway } from './helpers.mjs';
 
 const SURAT = `SURAT TUGAS
 NOMOR : T-159B/81093/VS.330/2026
@@ -103,17 +103,9 @@ test('surat tugas read later (offline queue) fills only empty fields', async () 
 });
 
 test('online OCR: review dialog marks unread fields, "Pakai" fills the form', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const config = (await readFile(new URL('../../js/config.js', import.meta.url), 'utf8'))
-    .replace(/GATEWAY_URL = '[^']*'/, "GATEWAY_URL = 'https://gateway.test/exec'");
   const { page: p2 } = await newPage(env.browser);
-  await p2.route('**/js/config.js', (r) => r.fulfill({ body: config, contentType: 'text/javascript' }));
   let action;
-  await p2.route('https://gateway.test/**', (r) => {
-    action = JSON.parse(r.request().postData()).action;
-    r.fulfill({ body: JSON.stringify({ ok: true, text: SURAT.replace(/Pembebanan.*/, '') }), contentType: 'application/json' });
-  });
-  await p2.reload();
+  await fakeGateway(p2, (b) => { action = b.action; return { text: SURAT.replace(/Pembebanan.*/, '') }; });
   await p2.getByText('Masuk Petugas Lapangan').waitFor();
   await signIn(p2, 'melsi@example.com', 'melsi');
   await p2.getByText('Halo, Melsi Solin Syauta').waitFor();

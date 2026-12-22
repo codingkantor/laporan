@@ -45,6 +45,29 @@ export async function removePhoto(reportId, photoId, driveFileId) {
   if (driveFileId) await queueDeleteFiles(reportId, [driveFileId]);
 }
 
+// Laporan dihapus: buang semua data lokalnya (antrean, foto, PDF, hasil OCR).
+export async function purgeReport(reportId) {
+  for (const i of await idb.allItems()) if (i.reportId === reportId) await idb.removeItem(i.id);
+  for (const p of await idb.photosOf(reportId)) await idb.deletePhoto(p.id);
+  await idb.deleteResult(reportId);
+  await refreshCount();
+}
+
+// ID Drive dari antrean hapus yang belum terkirim: ikut di-Trash sebelum dokumen laporan hilang
+// (Apps Script butuh dokumen itu untuk memeriksa izin).
+export async function pendingDeletesFor(reportId) {
+  return (await idb.allItems()).filter((i) => i.reportId === reportId && i.kind === 'delete').flatMap((i) => i.driveFileIds);
+}
+
+// PDF laporan: salinan lokal yang belum terunggah, atau dari Drive.
+export async function getPdfBlob(report) {
+  const local = await idb.getPhoto(`pdf:${report.id}`);
+  if (local?.blob) return local.blob;
+  if (!report.pdfFileId) return null;
+  const { base64 } = await callGateway('getFile', { reportId: report.id, driveFileId: report.pdfFileId });
+  return base64ToBlob(base64, 'application/pdf');
+}
+
 // ── Baca gambar (lokal dulu, lalu Drive) ───────────────────────────────
 export async function getImage(reportId, photoId, driveFileId) {
   const local = await idb.getPhoto(photoId);

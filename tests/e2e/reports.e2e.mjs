@@ -1,0 +1,76 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { setup, newPage, signIn, ownerSet, ownerGet, fakeGateway } from './helpers.mjs';
+
+let env, page;
+const calls = [];
+
+const base = (uid, over) => ({
+  userId: uid, userName: 'Melsi Solin Syauta', jenis: 'translok', nomorSurat: 'T-1/8109/2026', kegiatan: 'Melakukan Pendataan KSA Tahun 2026',
+  namaSurvei: 'KSA', namaSurveiManual: false, pembebanan: 'GG', tempatTugas: [], tanggalMulai: '2026-10-26', tanggalSelesai: '2026-10-26',
+  bulan: '2026-10', days: [], fotoSections: [], kotaTtd: 'Namrole', tanggalTtd: '2026-10-26', status: 'draft', ...over,
+});
+
+before(async () => {
+  env = await setup();
+  ({ page } = await newPage(env.browser));
+  await fakeGateway(page, (b) => {
+    calls.push(b);
+    if (b.action === 'getFile') return { base64: Buffer.from('%PDF-1.4 tes').toString('base64'), mimeType: 'application/pdf' };
+    if (b.action === 'deleteFiles') return { trashed: b.driveFileIds.length };
+    return {};
+  });
+  await page.getByText('Masuk Petugas Lapangan').waitFor();
+  const uid = await signIn(page, 'melsi@example.com', 'melsi');
+  await ownerSet(`users/${uid}`, { fullName: 'Melsi Solin Syauta', signature: 'data:image/png;base64,AA', status: 'disetujui' });
+  await ownerSet('reports/r1', base(uid, { namaSurvei: 'Laporan Satu', updatedAt: new Date('2026-10-27T01:00:00Z') }));
+  await ownerSet('reports/r2', base(uid, { namaSurvei: 'Laporan Dua', status: 'selesai', pdfFileId: 'drive-pdf-2',
+    driveFiles: { p1: 'drive-p1' }, updatedAt: new Date('2026-10-27T02:00:00Z') }));
+  await ownerSet('reports/r3', base(uid, { namaSurvei: 'Laporan Tiga', updatedAt: new Date('2026-10-27T03:00:00Z') }));
+  await ownerSet('reports/other', base('someone-else', { namaSurvei: 'Bukan Milik Saya', updatedAt: new Date() }));
+});
+after(() => env.close());
+
+const stat = (name) => page.locator(`[data-stat="${name}"]`).textContent();
+const gone = async (id) => { for (let i = 0; i < 50 && (await ownerGet(`reports/${id}`)); i++) await new Promise((r) => setTimeout(r, 200)); return !(await ownerGet(`reports/${id}`)); };
+
+test('beranda: statistik dan laporan terbaru milik sendiri', async () => {
+  await page.getByText('Halo, Melsi Solin Syauta').waitFor();
+  await page.getByText('Laporan Tiga').waitFor();
+  assert.deepEqual([await stat('Total'), await stat('Draft'), await stat('Selesai')], ['3', '2', '1']);
+  assert.equal(await page.getByText('Bukan Milik Saya').count(), 0);
+  assert.equal(await page.locator('[data-report]').first().getAttribute('data-report'), 'r3'); // terbaru di atas
+});
+
+test('lihat laporan: pratinjau A4 baca saja', async () => {
+  await page.goto('http://127.0.0.1:5050/?emulator#/laporan/r1');
+  await page.getByText('LAPORAN PERJALANAN DINAS').waitFor();
+  await page.getByRole('heading', { name: 'Laporan Satu' }).waitFor();
+});
+
+test('laporan saya: unduh PDF dari Drive', async () => {
+  await page.goto('http://127.0.0.1:5050/?emulator#/laporan');
+  const card = page.locator('[data-report="r2"]');
+  await card.waitFor();
+  const [dl] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'PDF' }).click()]);
+  assert.match(dl.suggestedFilename(), /^Melsi Solin Syauta - Translok - Laporan Dua - .*\.pdf$/);
+  assert.equal((await readFile(await dl.path())).toString(), '%PDF-1.4 tes');
+  assert.deepEqual(calls.at(-1), { ...calls.at(-1), action: 'getFile', reportId: 'r2', driveFileId: 'drive-pdf-2' });
+});
+
+test('hapus: tanpa file Drive langsung terhapus; dengan file Drive → Trash dulu', async () => {
+  const before = calls.length;
+  await page.locator('[data-report="r3"]').getByRole('button', { name: 'Hapus' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'Hapus' }).click();
+  await page.locator('[data-report="r3"]').waitFor({ state: 'detached' });
+  assert.ok(await gone('r3'));
+  assert.equal(calls.length, before, 'tidak memanggil Apps Script');
+
+  await page.locator('[data-report="r2"]').getByRole('button', { name: 'Hapus' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'Hapus' }).click();
+  await page.locator('[data-report="r2"]').waitFor({ state: 'detached' });
+  assert.ok(await gone('r2'));
+  const del = calls.find((c) => c.action === 'deleteFiles');
+  assert.deepEqual([del.reportId, [...del.driveFileIds].sort()], ['r2', ['drive-p1', 'drive-pdf-2']]);
+});

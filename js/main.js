@@ -11,15 +11,20 @@ import { renderLogin, renderPending } from './views/login.js';
 import { renderProfile } from './views/profile.js';
 import { appPage, netChip } from './views/layout.js';
 import { createAndOpen, mountEditor } from './views/report-editor.js';
+import { renderHome } from './views/home.js';
+import { renderReportsList } from './views/reports-list.js';
+import { mountReportView } from './views/report-view.js';
 
 // ── Rute ───────────────────────────────────────────────────────────────
 route('/login', (el) => renderLogin(el), { public: true });
 route('/onboarding', (el) => renderProfile(el, { onboarding: true }), { allowPending: true, onboarding: true });
 route('/menunggu', (el) => renderPending(el), { allowPending: true });
 route('/profil', (el) => renderProfile(el), { allowPending: true });
-route('/', (el) => mount(el, appPage('#/', html`<h1 class="font-headline text-headline-md">Halo, ${state.profile.fullName}</h1>`)));
+route('/', (el) => renderHome(el));
+route('/laporan', (el) => renderReportsList(el));
 route('/laporan/baru', () => createAndOpen());
 route('/laporan/:id/edit', (el, { id }) => mountEditor(el, id));
+route('/laporan/:id', (el, { id }) => mountReportView(el, id));
 route('.*', (el) => mount(el, appPage('#/', html`<p>Halaman tidak ditemukan. <a class="underline" href="#/">Kembali ke Beranda</a></p>`)), { notFound: true });
 
 // ── Keadaan ────────────────────────────────────────────────────────────
