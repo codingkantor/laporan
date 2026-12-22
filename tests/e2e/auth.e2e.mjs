@@ -1,0 +1,47 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, newPage, signIn, ownerSet, waitDoc, drawSignature } from './helpers.mjs';
+
+let env;
+before(async () => { env = await setup(); });
+after(() => env.close());
+
+test('login → onboarding → menunggu → disetujui admin → beranda', async () => {
+  const { page } = await newPage(env.browser);
+  await page.getByText('Masuk Petugas Lapangan').waitFor();
+
+  const uid = await signIn(page, 'marvel@example.com', 'marvel');
+  await page.getByText('Lengkapi Profil').waitFor();
+
+  await page.fill('input[name=fullName]', 'Marvel Jisen Solissa');
+  await page.getByRole('button', { name: 'Simpan Profil' }).click();
+  await page.getByText('Tanda tangan belum digambar.').waitFor();
+
+  await drawSignature(page);
+  await page.getByRole('button', { name: 'Simpan Profil' }).click();
+  await page.getByText('Menunggu Persetujuan Admin').waitFor();
+
+  const doc = await waitDoc(`users/${uid}`);
+  assert.equal(doc.fields.status.stringValue, 'menunggu');
+  assert.match(doc.fields.signature.stringValue, /^data:image\/png;base64,/);
+
+  // Admin menyetujui → halaman pindah sendiri ke beranda.
+  await ownerSet(`users/${uid}`, { fullName: 'Marvel Jisen Solissa', signature: doc.fields.signature.stringValue, status: 'disetujui' });
+  await page.getByText('Halo, Marvel Jisen Solissa').waitFor();
+});
+
+test('pending user cannot open beranda directly', async () => {
+  const { page } = await newPage(env.browser);
+  const uid = await signIn(page, 'baru@example.com', 'baru');
+  await ownerSet(`users/${uid}`, { fullName: 'Petugas Baru', signature: 'data:image/png;base64,AA', status: 'menunggu' });
+  await page.goto('http://127.0.0.1:5050/?emulator#/');
+  await page.getByText('Menunggu Persetujuan Admin').waitFor();
+});
+
+test('admin without approval status still reaches beranda', async () => {
+  const { page } = await newPage(env.browser);
+  const uid = await signIn(page, 'admin@example.com', 'adminuid');
+  await ownerSet('config/admins', { uids: [uid] });
+  await ownerSet(`users/${uid}`, { fullName: 'Admin Kantor', signature: 'data:image/png;base64,AA', status: 'menunggu' });
+  await page.getByText('Halo, Admin Kantor').waitFor();
+});

@@ -1,0 +1,99 @@
+// Kerangka halaman sesuai mockup Stitch: header biru, navigasi bawah (petugas) dan sidebar (admin).
+import { html, icon } from '../ui.js';
+import { state, isAdmin } from '../state.js';
+
+export const logo = (size = 'w-9 h-9 text-title-md') => html`<div class="${size} flex items-center justify-center rounded bg-light-secondary-container font-headline text-light-on-secondary-container">LJ</div>`;
+
+export function netChip() {
+  const off = !state.online;
+  return html`<div class="inline-flex items-center gap-1.5 rounded-full bg-light-inverse-surface px-2.5 py-1 text-light-inverse-on-surface" role="status" data-net>
+    <span class="inline-block h-2 w-2 rounded-full ${off ? 'bg-light-warning-container' : 'bg-light-success'}"></span>
+    <span class="font-label text-label-sm">${off ? 'Offline' : 'Siap Offline'}</span></div>`;
+}
+
+export function appHeader({ title, subtitle, back, step } = {}) {
+  if (title) {
+    return html`<header class="sticky top-0 z-20 flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
+      <div class="flex min-w-0 items-center gap-gutter-md">
+        ${back ? html`<a href="${back}" class="-ml-1 rounded p-1 hover:bg-white/10" aria-label="Kembali">${icon('arrow_back')}</a>` : ''}
+        <div class="flex min-w-0 flex-col"><span class="truncate font-headline text-title-lg">${title}</span>
+          ${subtitle ? html`<span class="truncate font-body text-body-sm text-light-primary-container">${subtitle}</span>` : ''}</div>
+      </div>
+      ${step ? html`<span class="rounded-full bg-light-inverse-surface px-2.5 py-1 font-label text-label-sm">${step}</span>` : netChip()}
+    </header>`;
+  }
+  return html`<header class="sticky top-0 z-20 flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
+    <a href="#/" class="flex items-center gap-gutter-md">${logo()}
+      <div class="flex flex-col"><span class="font-headline text-title-md">Lapor Jejak</span>
+        <span class="font-body text-body-sm text-light-primary-container">BPS Kab. Buru Selatan</span></div></a>
+    ${netChip()}
+  </header>`;
+}
+
+const NAV = [
+  ['#/', 'home', 'Beranda'],
+  ['#/laporan', 'description', 'Laporan Saya'],
+  ['#/profil', 'person', 'Profil'],
+];
+
+export function bottomNav(active) {
+  const items = isAdmin() ? [...NAV, ['#/admin', 'admin_panel_settings', 'Admin']] : NAV;
+  return html`<nav aria-label="Navigasi utama" class="fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-md gap-gutter-sm border-t border-light-outline-variant bg-light-surface-container-lowest px-gutter-lg py-gutter-sm" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
+    ${items.map(([href, ic, label]) => {
+      const on = href === active;
+      return html`<a href="${href}" ${on ? html`aria-current="page"` : ''} class="flex flex-col items-center justify-center rounded py-1 ${on ? 'text-light-primary' : 'text-light-on-surface-variant hover:text-light-primary'}">
+        ${icon(ic, `text-[22px] ${on ? 'icon-fill' : ''}`)}<span class="font-label text-label-sm">${label}</span></a>`;
+    })}
+  </nav>`;
+}
+
+// Halaman petugas (mobile-first, lebar maks 28rem).
+export function appPage(active, body, headerOpts) {
+  return html`<div class="mx-auto flex min-h-screen max-w-md flex-col bg-light-surface pb-24">
+    ${appHeader(headerOpts)}
+    <main class="flex flex-1 flex-col gap-gutter-xl px-gutter-lg py-gutter-lg">${body}</main>
+    ${active !== null ? bottomNav(active) : ''}
+  </div>`;
+}
+
+const ADMIN_NAV = [
+  ['#/admin', 'fact_check', 'Pantau Laporan'],
+  ['#/admin/persetujuan', 'how_to_reg', 'Persetujuan Petugas', 'pending'],
+  ['#/admin/desa', 'location_on', 'Desa & Kecamatan'],
+  ['#/admin/template', 'list_alt', 'Template Kegiatan'],
+  ['#/admin/kategori', 'photo_library', 'Kategori Foto'],
+  ['#/admin/admin', 'verified_user', 'Kelola Admin'],
+];
+
+export let pendingCount = 0;
+export const setPendingCount = (n) => { pendingCount = n; document.querySelectorAll('[data-pending-badge]').forEach((b) => { b.textContent = n; b.hidden = !n; }); };
+
+// Halaman admin: sidebar di layar lebar, menu lipat di HP.
+export function adminPage(active, title, subtitle, body) {
+  const nav = html`${ADMIN_NAV.map(([href, ic, label, badge]) => {
+    const on = href === active;
+    return html`<a href="${href}" class="flex items-center gap-gutter-md rounded px-gutter-md py-gutter-sm font-label text-label-lg ${on ? 'bg-light-secondary text-light-on-secondary' : 'text-light-on-primary hover:bg-white/10'}">
+      ${icon(ic)}<span class="flex-1">${label}</span>
+      ${badge ? html`<span data-pending-badge class="rounded-full bg-light-error px-2 text-label-sm text-light-on-error" ${pendingCount ? '' : html`hidden`}>${pendingCount}</span>` : ''}</a>`;
+  })}`;
+  return html`<div class="min-h-screen bg-light-surface lg:flex">
+    <aside class="hidden w-64 shrink-0 flex-col gap-gutter-lg bg-light-primary p-gutter-lg text-light-on-primary lg:flex lg:min-h-screen">
+      <a href="#/admin" class="flex items-center gap-gutter-md">${logo('w-10 h-10 text-title-md')}
+        <div class="flex flex-col"><span class="font-headline text-title-lg">Lapor Jejak</span><span class="text-body-sm text-light-primary-container">Panel Admin BPS</span></div></a>
+      <nav class="flex flex-col gap-gutter-xs">${nav}</nav>
+      <div class="mt-auto border-t border-white/20 pt-gutter-lg"><a href="#/" class="btn w-full bg-light-surface-container-lowest text-light-primary">${icon('add_circle')}Buat Laporan Saya</a></div>
+    </aside>
+    <details class="bg-light-primary text-light-on-primary lg:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between px-gutter-lg py-gutter-md">
+        <span class="flex items-center gap-gutter-md">${logo()}<span class="font-headline text-title-md">Panel Admin</span></span>${icon('menu')}</summary>
+      <nav class="flex flex-col gap-gutter-xs px-gutter-lg pb-gutter-lg">${nav}<a href="#/" class="flex items-center gap-gutter-md rounded px-gutter-md py-gutter-sm font-label text-label-lg hover:bg-white/10">${icon('home')}Kembali ke Beranda</a></nav>
+    </details>
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="border-b border-light-outline-variant bg-light-surface-container-lowest px-gutter-xl py-gutter-lg">
+        <h1 class="font-headline text-headline-md">${title}</h1>
+        <p class="text-body-sm text-light-on-surface-variant">${subtitle}</p>
+      </header>
+      <main class="flex flex-col gap-gutter-xl p-gutter-lg lg:p-gutter-xl">${body}</main>
+    </div>
+  </div>`;
+}

@@ -1,0 +1,39 @@
+/* Sumber CSS. Bangun ulang setelah mengubah kelas:
+   tools/tailwindcss.exe -i css/input.css -o css/app.css --minify */
+
+@font-face { font-family: 'Radio Canada Big'; font-style: normal; font-weight: 400 600; font-display: swap; src: url(../fonts/radio-canada-big.woff2) format('woff2'); }
+@font-face { font-family: 'Red Hat Text'; font-style: normal; font-weight: 600 700; font-display: swap; src: url(../fonts/red-hat-text.woff2) format('woff2'); }
+@font-face { font-family: 'Red Hat Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url(../fonts/red-hat-mono.woff2) format('woff2'); }
+@font-face { font-family: 'Material Symbols Outlined'; font-style: normal; font-weight: 400; font-display: block; src: url(../fonts/material-symbols.woff2) format('woff2'); }
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal; font-style: normal; font-size: 1.25em; line-height: 1;
+  letter-spacing: normal; text-transform: none; white-space: nowrap; word-wrap: normal; direction: ltr;
+  display: inline-block; width: 1em; height: 1em; overflow: hidden; vertical-align: middle;
+  -webkit-font-feature-settings: 'liga'; font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased;
+}
+.icon-fill { font-variation-settings: 'FILL' 1; }
+[hidden] { display: none !important; }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-gutter-sm rounded px-gutter-lg py-gutter-md font-label text-label-lg transition-colors duration-state-change disabled:opacity-50; }
+  .btn-primary { @apply btn bg-light-primary text-light-on-primary hover:bg-light-primary/90; }
+  .btn-secondary { @apply btn bg-light-secondary text-light-on-secondary hover:bg-light-secondary/90; }
+  .btn-tonal { @apply btn bg-light-surface-container-low text-light-primary hover:bg-light-surface-container; }
+  .btn-outline { @apply btn border border-light-outline-variant bg-light-surface-container-lowest text-light-primary hover:bg-light-surface-container-low; }
+  .btn-danger { @apply btn bg-light-error text-light-on-error hover:bg-light-error/90; }
+  .btn-sm { @apply px-gutter-md py-gutter-xs text-label-md; }
+  .card { @apply rounded-lg border border-light-outline-variant bg-light-surface-container-lowest; }
+  .field-label { @apply mb-gutter-xs block font-label text-label-md text-light-on-surface; }
+  .field { @apply w-full rounded border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-md font-body text-body-lg text-light-on-surface focus:border-light-secondary focus:ring-light-secondary; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-label text-label-sm; }
+  .chip-draft { @apply chip bg-light-secondary-container text-light-on-secondary-container; }
+  .chip-done { @apply chip bg-light-success-container text-light-on-success-container; }
+  .chip-wait { @apply chip bg-light-warning-container text-light-on-warning-container; }
+  .chip-error { @apply chip bg-light-error-container text-light-on-error-container; }
+}

@@ -1,0 +1,122 @@
+// Akses Firestore. Catatan offline: promise tulis (setDoc/updateDoc) baru selesai setelah server
+// menerima data, jadi saat offline tidak pernah selesai. Tampilan TIDAK boleh menunggu promise tulis;
+// cache lokal langsung memperbarui pembacaan (onSnapshot).
+import {
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, startAfter,
+  getDocs, onSnapshot, writeBatch, serverTimestamp, documentId,
+} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+import { db } from '../firebase.js';
+import { bulanOf } from '../lib/report-model.js';
+
+const snapList = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+const logErr = (what) => (e) => console.error(`Gagal ${what}:`, e);
+
+// ── Profil ─────────────────────────────────────────────────────────────
+export function watchProfile(uid, cb) {
+  return onSnapshot(doc(db, 'users', uid), (s) => cb(s.exists() ? { id: s.id, ...s.data() } : null),
+    (e) => { logErr('membaca profil')(e); cb(null); });
+}
+
+export function saveProfile(uid, { fullName, signature, email, photoURL }, existing, asAdmin = false) {
+  const ref = doc(db, 'users', uid);
+  if (existing) {
+    return updateDoc(ref, { fullName, signature, email, photoURL, updatedAt: serverTimestamp() });
+  }
+  return setDoc(ref, {
+    fullName, signature, email, photoURL,
+    status: asAdmin ? 'disetujui' : 'menunggu',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+}
+
+// ── Admin ──────────────────────────────────────────────────────────────
+export function watchAdmins(cb) {
+  return onSnapshot(doc(db, 'config', 'admins'), (s) => cb(s.exists() ? s.data().uids || [] : []),
+    (e) => { logErr('membaca admin')(e); cb([]); });
+}
+
+export const setAdmins = (uids) => setDoc(doc(db, 'config', 'admins'), { uids });
+
+export function watchUsers(status, cb) {
+  const q = query(collection(db, 'users'), where('status', '==', status), orderBy('createdAt', 'desc'));
+  return onSnapshot(q, (s) => cb(snapList(s)), logErr('membaca pengguna'));
+}
+
+export async function setUsersStatus(uids, status, adminUid) {
+  for (let i = 0; i < uids.length; i += 500) {
+    const b = writeBatch(db);
+    uids.slice(i, i + 500).forEach((uid) => b.update(doc(db, 'users', uid),
+      { status, approvedBy: adminUid, approvedAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    await b.commit();
+  }
+}
+
+export async function getUsersByIds(uids) {
+  const out = [];
+  for (let i = 0; i < uids.length; i += 30) {
+    const s = await getDocs(query(collection(db, 'users'), where(documentId(), 'in', uids.slice(i, i + 30))));
+    out.push(...snapList(s));
+  }
+  return out;
+}
+
+// ── Laporan ────────────────────────────────────────────────────────────
+export const newReportId = () => doc(collection(db, 'reports')).id;
+
+export function saveReport(report) {
+  const { id, ...data } = report;
+  return setDoc(doc(db, 'reports', id), {
+    ...data, bulan: bulanOf(report),
+    createdAt: report.createdAt ?? serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+}
+
+export function watchReport(id, cb) {
+  return onSnapshot(doc(db, 'reports', id), (s) => cb(s.exists() ? { id: s.id, ...s.data() } : null),
+    (e) => { logErr('membaca laporan')(e); cb(null); });
+}
+
+export async function getReport(id) {
+  const s = await getDoc(doc(db, 'reports', id));
+  return s.exists() ? { id: s.id, ...s.data() } : null;
+}
+
+export function watchMyReports(uid, cb) {
+  const q = query(collection(db, 'reports'), where('userId', '==', uid), orderBy('updatedAt', 'desc'));
+  return onSnapshot(q, (s) => cb(snapList(s)), logErr('membaca laporan saya'));
+}
+
+export const deleteReport = (id) => deleteDoc(doc(db, 'reports', id));
+
+export async function listReportsAdmin({ bulan, jenis, status, userId, after } = {}) {
+  const parts = [where('bulan', '==', bulan)];
+  if (jenis) parts.push(where('jenis', '==', jenis));
+  if (status) parts.push(where('status', '==', status));
+  if (userId) parts.push(where('userId', '==', userId));
+  parts.push(orderBy('updatedAt', 'desc'));
+  if (after) parts.push(startAfter(after));
+  parts.push(limit(50));
+  const s = await getDocs(query(collection(db, 'reports'), ...parts));
+  return { items: snapList(s), last: s.docs[s.docs.length - 1] || null };
+}
+
+// ── Master data: desa, activityTemplates, photoCategories ─────────────
+export function watchMaster(name, cb) {
+  return onSnapshot(collection(db, name), (s) => cb(snapList(s)), logErr(`membaca ${name}`));
+}
+
+export function saveMaster(name, item) {
+  const { id, ...data } = item;
+  const ref = id ? doc(db, name, id) : doc(collection(db, name));
+  return setDoc(ref, data, { merge: true });
+}
+
+export const deleteMaster = (name, id) => deleteDoc(doc(db, name, id));
+
+export async function saveMasterBatch(name, items) {
+  for (let i = 0; i < items.length; i += 400) {
+    const b = writeBatch(db);
+    items.slice(i, i + 400).forEach(({ id, ...data }) => b.set(id ? doc(db, name, id) : doc(collection(db, name)), data, { merge: true }));
+    await b.commit();
+  }
+}
