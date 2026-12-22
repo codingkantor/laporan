@@ -1,6 +1,6 @@
 // Bentuk data laporan (blueprint §6) dan aturan yang mengubahnya.
-import { daysInRange, formatHariTanggal } from './dates.js';
-import { fillPlaceholders } from './text.js';
+import { daysInRange, formatHariTanggal, jenisFromRange } from './dates.js';
+import { fillPlaceholders, extractNamaSurvei } from './text.js';
 
 export function newReport({ id, userId, userName, today }) {
   return {
@@ -74,4 +74,38 @@ export function validateReport(r, profile) {
 
 export function bulanOf(r) {
   return (r.tanggalMulai || '').slice(0, 7);
+}
+
+// Hasil baca surat tugas → perubahan field laporan. Field yang tidak terbaca (null) dilewati.
+// onlyEmpty: hasil OCR yang datang belakangan (offline) tidak menimpa isian petugas.
+export function applySuratTugas(report, parsed, matchedDesa, { onlyEmpty = false } = {}) {
+  const patch = {};
+  const take = (key, value) => {
+    if (value == null || value === '') return;
+    if (onlyEmpty && report[key]) return;
+    patch[key] = value;
+  };
+  take('nomorSurat', parsed.nomor);
+  take('kegiatan', parsed.kegiatan);
+  if (patch.kegiatan && !report.namaSurveiManual) patch.namaSurvei = extractNamaSurvei(patch.kegiatan);
+  take('pembebanan', parsed.pembebanan);
+  const desa = (matchedDesa || []).filter((d) => d.desaId);
+  if (desa.length && !(onlyEmpty && report.tempatTugas?.length)) patch.tempatTugas = desa;
+  if (parsed.tanggalMulai && !(onlyEmpty && report.tanggalMulai)) {
+    patch.tanggalMulai = parsed.tanggalMulai;
+    patch.tanggalSelesai = parsed.tanggalSelesai || parsed.tanggalMulai;
+    patch.jenis = jenisFromRange(patch.tanggalMulai, patch.tanggalSelesai);
+  }
+  return patch;
+}
+
+// Desa tiap hari harus salah satu Tempat Tugas; yang kosong/terhapus mengikuti hari sebelumnya.
+export function fillDayDesa(days, tempatTugas) {
+  const ids = new Set(tempatTugas.map((t) => t.desaId));
+  let prev = tempatTugas[0]?.desaId ?? null;
+  return days.map((d) => {
+    const desaId = ids.has(d.desaId) ? d.desaId : prev;
+    prev = desaId;
+    return desaId === d.desaId ? d : { ...d, desaId };
+  });
 }

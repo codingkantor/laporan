@@ -65,12 +65,15 @@ export const newReportId = () => doc(collection(db, 'reports')).id;
 
 // Simpan isi laporan dari editor. driveFiles/pdfFileId/pdfUpdatedAt hanya ditulis antrean upload
 // (setDriveFile/setPdfFile), jadi tidak ikut dikirim di sini agar salinan lama editor tidak menimpanya.
+// createdAt/updatedAt juga tidak dikirim: serverTimestamp yang belum sampai terbaca null di editor.
 export function saveReport(report) {
-  const { id, driveFiles, pdfFileId, pdfUpdatedAt, ...data } = report;
-  return setDoc(doc(db, 'reports', id), {
-    ...data, bulan: bulanOf(report),
-    createdAt: report.createdAt ?? serverTimestamp(), updatedAt: serverTimestamp(),
-  }, { merge: true });
+  const { id, driveFiles, pdfFileId, pdfUpdatedAt, createdAt, updatedAt, ...data } = report;
+  return setDoc(doc(db, 'reports', id), { ...data, bulan: bulanOf(report), updatedAt: serverTimestamp() }, { merge: true });
+}
+
+export function createReport(report) {
+  const { id, ...data } = report;
+  return setDoc(doc(db, 'reports', id), { ...data, bulan: bulanOf(report), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
 }
 
 export const setDriveFile = (reportId, photoId, fileId) =>

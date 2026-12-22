@@ -1,0 +1,116 @@
+// Langkah 2: Kegiatan Harian, satu kartu per tanggal (blueprint §7.2 Langkah 2; mockup buat_laporan_kegiatan_harian).
+import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
+import { formatHariTanggal } from '../lib/dates.js';
+import { fillPlaceholders, nextJamMulai } from '../lib/text.js';
+
+const iconBtn = (attrs, ic, label, extra = '') => html`<button type="button" ${attrs} aria-label="${label}" title="${label}"
+  class="rounded p-1.5 hover:bg-light-surface-container disabled:opacity-30 ${extra}">${icon(ic, 'text-[20px]')}</button>`;
+
+function rowView(row, j, n) {
+  const time = (k, label) => html`<input type="time" class="field w-[7.5rem] px-gutter-sm py-gutter-xs font-mono text-body-md" data-k="${k}" value="${row[k]}" aria-label="${label}">`;
+  return html`<div class="flex flex-col gap-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-low p-gutter-md" data-row="${j}">
+    <div class="flex flex-wrap items-center gap-gutter-xs">
+      ${time('jamMulai', 'Jam mulai')}<span aria-hidden="true">–</span>${time('jamSelesai', 'Jam selesai')}
+      <span class="font-mono text-body-sm text-light-on-surface-variant">WIT</span>
+      <span class="ml-auto flex">
+        ${iconBtn(html`data-move="-1" ${j === 0 ? html`disabled` : ''}`, 'arrow_upward', 'Naikkan baris')}
+        ${iconBtn(html`data-move="1" ${j === n - 1 ? html`disabled` : ''}`, 'arrow_downward', 'Turunkan baris')}
+        ${iconBtn(html`data-del-row`, 'delete', 'Hapus baris', 'text-light-error')}
+      </span>
+    </div>
+    <label class="flex flex-col"><span class="font-label text-label-sm text-light-on-surface-variant">Kegiatan</span>
+      <textarea class="field" rows="2" data-k="kegiatan">${row.kegiatan}</textarea></label>
+    <label class="flex flex-col"><span class="font-label text-label-sm text-light-on-surface-variant">Hasil</span>
+      <textarea class="field" rows="2" data-k="hasil">${row.hasil}</textarea></label>
+  </div>`;
+}
+
+function dayCard(day, i, tempat) {
+  const n = day.rows.length;
+  return html`<section class="card overflow-hidden" data-day="${i}">
+    <header class="flex items-center gap-gutter-md border-b border-light-outline-variant bg-light-surface-container-low px-gutter-lg py-gutter-md">
+      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-light-primary font-label text-label-md text-light-on-primary">${i + 1}</span>
+      <h2 class="flex-1 font-headline text-title-md">${formatHariTanggal(day.date)}</h2>
+      ${n ? html`<span class="font-label text-label-sm text-light-on-surface-variant">${n} baris</span>`
+        : html`<span class="font-label text-label-sm text-light-warning">Belum diisi</span>`}
+    </header>
+    <div class="flex flex-col gap-gutter-md p-gutter-lg">
+      <label class="flex flex-col"><span class="field-label">Desa hari ini (mengisi {desa})</span>
+        <select class="field" data-day-desa>
+          <option value="">— Tanpa desa —</option>
+          ${tempat.map((t) => html`<option value="${t.desaId}" ${t.desaId === day.desaId ? html`selected` : ''}>Desa ${t.desa} — Kec. ${t.kecamatan}</option>`)}
+        </select></label>
+      ${day.rows.map((row, j) => rowView(row, j, n))}
+      <div class="grid grid-cols-2 gap-gutter-sm">
+        <button type="button" data-add-row class="btn-outline">${icon('add', 'text-[20px]')}Tambah Baris</button>
+        <button type="button" data-from-template class="btn bg-light-secondary-container text-light-on-secondary-container">${icon('playlist_add', 'text-[20px]')}Dari Template</button>
+      </div>
+    </div>
+  </section>`;
+}
+
+export function view(ctx) {
+  const r = ctx.report;
+  if (!r.days.length) {
+    return html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Isi Tanggal Tugas di langkah Identitas dulu; kartu per hari terbentuk otomatis.</p>`;
+  }
+  return html`${r.tempatTugas.length ? '' : html`<p class="rounded bg-light-warning-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-warning-container">Pilih Tempat Tugas di langkah Identitas agar desa per hari bisa dipilih.</p>`}
+    ${r.days.map((d, i) => dayCard(d, i, r.tempatTugas))}`;
+}
+
+const pos = (t) => {
+  const i = Number(t.closest('[data-day]').dataset.day);
+  const rowEl = t.closest('[data-row]');
+  return { i, j: rowEl ? Number(rowEl.dataset.row) : -1 };
+};
+
+function addRows(ctx, i, items) {
+  ctx.change((r) => {
+    const rows = r.days[i].rows;
+    for (const it of items) rows.push({ jamMulai: nextJamMulai(rows) || '', jamSelesai: '', kegiatan: '', hasil: '', ...it });
+  }, { redraw: true });
+  const rows = document.querySelectorAll(`[data-day="${i}"] [data-row]`);
+  rows[rows.length - 1]?.querySelector('[data-k=kegiatan]')?.focus();
+}
+
+async function pickTemplates(ctx, i) {
+  const list = ctx.master.templates;
+  if (!list.length) return toast('Belum ada template kegiatan. Minta admin menambahkannya.');
+  const r = ctx.report;
+  const d = r.tempatTugas.find((t) => t.desaId === r.days[i].desaId);
+  // Placeholder tanpa nilai dibiarkan apa adanya, jadi petugas melihat bagian yang perlu diisi.
+  const vars = { desa: d?.desa, kecamatan: d?.kecamatan, survei: r.namaSurvei || undefined };
+  const filled = list.map((t) => ({ kegiatan: fillPlaceholders(t.kegiatan, vars), hasil: fillPlaceholders(t.hasil || '', vars) }));
+  const fd = await formDialog('Pilih dari Template', html`<div class="flex max-h-[60vh] flex-col gap-gutter-sm overflow-y-auto">
+    <p class="font-body text-body-sm text-light-on-surface-variant">Centang satu atau beberapa; teks tetap bisa diedit setelah ditambahkan.</p>
+    ${filled.map((f, k) => html`<label class="flex cursor-pointer gap-gutter-sm rounded border border-light-outline-variant p-gutter-md has-[:checked]:border-light-secondary has-[:checked]:bg-light-surface-container-low">
+      <input type="checkbox" name="t" value="${k}" class="mt-1">
+      <span class="flex flex-col"><span class="font-label text-label-lg">${f.kegiatan}</span>
+        <span class="font-body text-body-sm text-light-on-surface-variant">${f.hasil}</span></span></label>`)}
+  </div>`, { ok: 'Tambahkan' });
+  const picked = fd ? fd.getAll('t').map((k) => filled[Number(k)]) : [];
+  if (picked.length) addRows(ctx, i, picked);
+}
+
+export function bind(root, ctx) {
+  on(root, 'input', '[data-k]', (e, t) => {
+    const { i, j } = pos(t);
+    ctx.change((r) => { r.days[i].rows[j][t.dataset.k] = t.value; });
+  });
+  on(root, 'change', '[data-day-desa]', (e, t) => {
+    const { i } = pos(t);
+    ctx.change((r) => { r.days[i].desaId = t.value || null; });
+  });
+  on(root, 'click', '[data-add-row]', (e, t) => addRows(ctx, pos(t).i, [{}]));
+  on(root, 'click', '[data-from-template]', (e, t) => pickTemplates(ctx, pos(t).i));
+  on(root, 'click', '[data-move]', (e, t) => {
+    const { i, j } = pos(t), k = j + Number(t.dataset.move);
+    ctx.change((r) => { const rows = r.days[i].rows; [rows[j], rows[k]] = [rows[k], rows[j]]; }, { redraw: true });
+  });
+  on(root, 'click', '[data-del-row]', async (e, t) => {
+    const { i, j } = pos(t);
+    const row = ctx.report.days[i].rows[j];
+    if ((row.kegiatan || row.hasil) && !(await confirmDialog('Hapus baris kegiatan ini?', { ok: 'Hapus', danger: true }))) return;
+    ctx.change((r) => { r.days[i].rows.splice(j, 1); }, { redraw: true });
+  });
+}

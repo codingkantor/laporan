@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newReport, syncDays, buildFotoSections, validateReport, bulanOf } from '../js/lib/report-model.js';
+import { newReport, syncDays, buildFotoSections, validateReport, bulanOf, applySuratTugas, fillDayDesa } from '../js/lib/report-model.js';
 
 test('newReport defaults', () => {
   const r = newReport({ id: 'r1', userId: 'u1', userName: 'Melsi', today: '2026-09-16' });
@@ -89,4 +89,44 @@ test('validateReport ok for complete report', () => {
 test('bulanOf', () => {
   assert.equal(bulanOf({ tanggalMulai: '2026-09-07' }), '2026-09');
   assert.equal(bulanOf({ tanggalMulai: '' }), '');
+});
+
+const PARSED = {
+  nomor: 'T-159B/81093/VS.330/2026', nama: 'Marvel Jisen Solissa',
+  kegiatan: 'Melakukan Pendataan KSA Bulan Oktober Tahun 2026',
+  tempatText: 'Desa Mngeswaen Kecamatan Fena Fafan',
+  tanggalMulai: '2026-10-26', tanggalSelesai: '2026-10-26',
+  pembebanan: 'GG 8130 BMA 007 005 A 524113',
+};
+const MATCHED = [{ desaId: '8109020005', desa: 'Mngeswaen', kecamatan: 'Fena Fafan' }, { desaId: null, desa: 'Xyz', kecamatan: '' }];
+
+test('applySuratTugas fills empty report, keeps only matched desa', () => {
+  const r = newReport({ id: 'r', userId: 'u', userName: 'A', today: '2026-10-23' });
+  assert.deepEqual(applySuratTugas(r, PARSED, MATCHED), {
+    nomorSurat: 'T-159B/81093/VS.330/2026',
+    kegiatan: 'Melakukan Pendataan KSA Bulan Oktober Tahun 2026',
+    namaSurvei: 'KSA Bulan Oktober',
+    pembebanan: 'GG 8130 BMA 007 005 A 524113',
+    tempatTugas: [MATCHED[0]],
+    tanggalMulai: '2026-10-26', tanggalSelesai: '2026-10-26', jenis: 'translok',
+  });
+});
+
+test('applySuratTugas onlyEmpty keeps what the user typed', () => {
+  const r = { ...newReport({ id: 'r', userId: 'u', userName: 'A', today: '2026-10-23' }),
+    nomorSurat: 'MANUAL', tanggalMulai: '2026-10-01', tanggalSelesai: '2026-10-02', tempatTugas: [MATCHED[0]] };
+  const p = applySuratTugas(r, { ...PARSED, pembebanan: null }, MATCHED, { onlyEmpty: true });
+  assert.deepEqual(Object.keys(p).sort(), ['kegiatan', 'namaSurvei']);
+});
+
+test('applySuratTugas leaves manual namaSurvei alone', () => {
+  const r = { ...newReport({ id: 'r', userId: 'u', userName: 'A', today: '2026-10-23' }), namaSurvei: 'X', namaSurveiManual: true };
+  assert.equal('namaSurvei' in applySuratTugas(r, PARSED, MATCHED), false);
+});
+
+test('fillDayDesa gives empty or removed desa the previous day desa', () => {
+  const tempat = [{ desaId: 'a' }, { desaId: 'b' }];
+  const days = [{ date: '1', desaId: null }, { date: '2', desaId: 'b' }, { date: '3', desaId: 'gone' }, { date: '4', desaId: null }];
+  assert.deepEqual(fillDayDesa(days, tempat).map((d) => d.desaId), ['a', 'b', 'b', 'b']);
+  assert.deepEqual(fillDayDesa(days, []).map((d) => d.desaId), [null, null, null, null]);
 });
