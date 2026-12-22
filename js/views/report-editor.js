@@ -2,21 +2,30 @@
 // Editor memegang salinan laporan; setiap perubahan lewat ctx.change() lalu disimpan setelah 2 detik.
 import { html, icon, mount, on, toast, debounce } from '../ui.js';
 import { state } from '../state.js';
-import { newReport } from '../lib/report-model.js';
+import { newReport, sameContent } from '../lib/report-model.js';
 import { newReportId, createReport, saveReport, watchReport, watchMaster } from '../services/data.js';
 import { appPage } from './layout.js';
 import * as identitas from './step-identitas.js';
 import * as kegiatan from './step-kegiatan.js';
+import * as foto from './step-foto.js';
+import * as pratinjau from './step-pratinjau.js';
+
+// Langkah 3 dan 4 satu layar (mockup "3–4 / 4"): foto di atas, pratinjau PDF di bawah.
+const fotoPdf = {
+  view: (ctx) => html`${foto.view(ctx)}${pratinjau.view(ctx)}`,
+  bind: (root, ctx) => { foto.bind(root, ctx); pratinjau.bind(root, ctx); },
+  barAction: pratinjau.barAction,
+};
 
 const STEPS = [
   { label: 'Identitas', title: 'Buat Laporan', mod: identitas },
   { label: 'Kegiatan', title: 'Kegiatan Harian', mod: kegiatan },
-  { label: 'Foto', title: 'Dokumentasi Foto', mod: null },
-  { label: 'PDF', title: 'Pratinjau & PDF', mod: null },
+  { label: 'Foto', title: 'Dokumentasi & PDF', mod: fotoPdf },
+  { label: 'PDF', title: 'Dokumentasi & PDF', mod: fotoPdf },
 ];
 
 // Isi laporan tanpa cap waktu, untuk membandingkan dua versi.
-const content = ({ createdAt, updatedAt, pdfUpdatedAt, ...rest }) => JSON.stringify(rest);
+const content = ({ createdAt, updatedAt, pdfUpdatedAt, ...rest }) => rest;
 
 const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -43,15 +52,19 @@ export function mountEditor(el, reportId) {
     get report() { return report; },
     master,
     // Semua perubahan laporan lewat sini: tandai draft (laporan selesai yang diedit kembali draft) lalu simpan.
-    change(mutate, { redraw = false } = {}) {
+    change(mutate, { redraw = false, keepStatus = false, now = false } = {}) {
       mutate(report);
       edited = dirty = true;
-      if (report.status === 'selesai') report.status = 'draft';
-      persist();
+      if (report.status === 'selesai' && !keepStatus) report.status = 'draft';
+      if (now) persist.flush(); else persist();
       if (redraw) draw();
     },
+    thumbs: new Map(), // photoId → object URL thumbnail
     redraw: () => draw(),
-    goto: (i) => { step = i; draw(); window.scrollTo(0, 0); },
+    goto: (i) => {
+      step = i; draw();
+      if (i === 3) document.getElementById('pratinjau')?.scrollIntoView(); else window.scrollTo(0, 0);
+    },
   };
 
   function draw() {
@@ -61,7 +74,7 @@ export function mountEditor(el, reportId) {
       return;
     }
     const s = STEPS[step];
-    const subtitle = step === 1 ? `${report.days.length} hari otomatis terbentuk` : 'Tersimpan otomatis di perangkat';
+    const subtitle = step === 1 ? `${report.days.length} hari otomatis terbentuk` : step >= 2 ? 'Grup kosong tidak ikut dicetak' : 'Tersimpan otomatis di perangkat';
     const tabs = html`<nav aria-label="Langkah" class="-mx-gutter-lg -mt-gutter-lg grid grid-cols-4 gap-gutter-xs border-b border-light-outline-variant bg-light-surface-container-lowest px-gutter-lg pt-gutter-sm">
       ${STEPS.map((t, i) => html`<button type="button" data-goto="${i}" ${i === step ? html`aria-current="step"` : ''} class="flex flex-col gap-gutter-xs pb-gutter-sm text-center">
         <span class="h-1 rounded-full ${i < step ? 'bg-light-success' : i === step ? 'bg-light-primary' : 'bg-light-outline-variant'}"></span>
@@ -70,11 +83,11 @@ export function mountEditor(el, reportId) {
     const next = STEPS[step + 1];
     const bar = html`<div class="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-md gap-gutter-sm border-t border-light-outline-variant bg-light-surface-container-lowest px-gutter-lg py-gutter-md">
       <button type="button" data-act="prev" class="btn-tonal">${step === 0 ? 'Simpan Draft' : 'Sebelumnya'}</button>
-      ${next ? html`<button type="button" data-act="next" class="btn-primary flex-1">Lanjut: ${next.label}${icon('arrow_forward', 'text-[20px]')}</button>` : ''}
+      ${s.mod?.barAction ? s.mod.barAction(ctx) : next ? html`<button type="button" data-act="next" class="btn-primary flex-1">Lanjut: ${next.label}${icon('arrow_forward', 'text-[20px]')}</button>` : ''}
     </div>`;
     const body = s.mod ? s.mod.view(ctx) : html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Langkah ${s.label} sedang disiapkan.</p>`;
     mount(el, html`<div data-editor>${appPage(null, html`${tabs}<div data-step-body class="flex flex-col gap-gutter-xl">${body}</div>${bar}`,
-      { title: s.title, subtitle, back: '#/', step: `${step + 1} / ${STEPS.length}` })}</div>`);
+      { title: s.title, subtitle, back: '#/', step: step >= 2 ? '3–4 / 4' : `${step + 1} / ${STEPS.length}` })}</div>`);
     const root = el.querySelector('[data-editor]');
     on(root, 'click', '[data-goto]', (e, t) => ctx.goto(Number(t.dataset.goto)));
     on(root, 'click', '[data-act=next]', () => ctx.goto(step + 1));
@@ -83,7 +96,7 @@ export function mountEditor(el, reportId) {
       flush();
       toast('Draft tersimpan di perangkat.');
     });
-    s.mod?.bind(root.querySelector('[data-step-body]'), ctx);
+    s.mod?.bind(root, ctx);
   }
 
   const stops = [
@@ -95,13 +108,15 @@ export function mountEditor(el, reportId) {
       // Sebelum petugas mengetik, versi server boleh menggantikan salinan editor (mis. cache lama → server).
       // Sesudahnya hanya field milik antrean upload yang diambil, agar ketikan tidak hilang.
       if (!report || !edited) {
-        const first = !report, changed = first || content(r) !== content(report);
+        const first = !report, changed = first || !sameContent(content(r), content(report));
         report = r; missing = false;
         if (changed) draw(); // konfirmasi server atas data yang sama tidak menggambar ulang (isi kotak cari tetap)
         if (first) identitas.applyQueuedOcr(ctx);
         return;
       }
+      const pdfChanged = r.pdfFileId !== report.pdfFileId;
       Object.assign(report, { driveFiles: r.driveFiles, pdfFileId: r.pdfFileId, pdfUpdatedAt: r.pdfUpdatedAt });
+      if (pdfChanged && step >= 2) draw(); else ctx.refreshBadges?.();
     }),
     watchMaster('desa', (l) => {
       master.desa = l.filter((d) => d.aktif !== false).sort((a, b) => a.nama.localeCompare(b.nama));
@@ -110,7 +125,7 @@ export function mountEditor(el, reportId) {
       ctx.refreshDesa?.();
     }),
     watchMaster('activityTemplates', (l) => { master.templates = l.filter((t) => t.aktif !== false).sort((a, b) => a.urutan - b.urutan); }),
-    watchMaster('photoCategories', (l) => { master.categories = l; }),
+    watchMaster('photoCategories', (l) => { master.categories = l; if (report && step >= 2) draw(); }),
   ];
   const onOcr = (e) => { if (report && e.detail?.reportId === reportId) identitas.applyQueuedOcr(ctx); };
   window.addEventListener('lj-ocr', onOcr);
@@ -122,6 +137,7 @@ export function mountEditor(el, reportId) {
   return () => {
     flush();
     stops.forEach((s) => s());
+    ctx.thumbs.forEach((url) => url && URL.revokeObjectURL(url));
     stops.length = 0;
     window.removeEventListener('lj-ocr', onOcr);
     document.removeEventListener('visibilitychange', onHide);

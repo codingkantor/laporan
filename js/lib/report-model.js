@@ -109,3 +109,8 @@ export function fillDayDesa(days, tempatTugas) {
     return desaId === d.desaId ? d : { ...d, desaId };
   });
 }
+
+// Firestore tidak menjaga urutan kunci map, jadi dua versi dibandingkan setelah kuncinya diurutkan.
+const canon = (v) => Array.isArray(v) ? v.map(canon)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v;
+export const sameContent = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));

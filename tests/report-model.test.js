@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newReport, syncDays, buildFotoSections, validateReport, bulanOf, applySuratTugas, fillDayDesa } from '../js/lib/report-model.js';
+import { newReport, syncDays, buildFotoSections, validateReport, bulanOf, applySuratTugas, fillDayDesa, sameContent } from '../js/lib/report-model.js';
 
 test('newReport defaults', () => {
   const r = newReport({ id: 'r1', userId: 'u1', userName: 'Melsi', today: '2026-09-16' });
@@ -129,4 +129,9 @@ test('fillDayDesa gives empty or removed desa the previous day desa', () => {
   const days = [{ date: '1', desaId: null }, { date: '2', desaId: 'b' }, { date: '3', desaId: 'gone' }, { date: '4', desaId: null }];
   assert.deepEqual(fillDayDesa(days, tempat).map((d) => d.desaId), ['a', 'b', 'b', 'b']);
   assert.deepEqual(fillDayDesa(days, []).map((d) => d.desaId), [null, null, null, null]);
+});
+
+test('sameContent ignores key order, not values', () => {
+  assert.equal(sameContent({ a: 1, b: [{ x: 1, y: 2 }] }, { b: [{ y: 2, x: 1 }], a: 1 }), true);
+  assert.equal(sameContent({ a: 1, b: [1, 2] }, { a: 1, b: [2, 1] }), false);
 });

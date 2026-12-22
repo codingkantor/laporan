@@ -1,0 +1,116 @@
+// Langkah 4: Pratinjau HTML mirip A4 + Unduh & Simpan PDF (blueprint §7.2 Langkah 4, §7.5).
+// Bukan iframe PDF: Chrome Android tidak bisa menampilkan PDF di dalam iframe.
+import { html, icon, on, toast, confirmDialog, loadScript } from '../ui.js';
+import { state } from '../state.js';
+import { validateReport } from '../lib/report-model.js';
+import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
+import { formatTempatTugas } from '../lib/text.js';
+import { buildKegiatanBody, photoRows } from '../lib/pdf-layout.js';
+import { pdfFileName } from '../lib/filename.js';
+import { generatePdf } from '../services/pdf.js';
+import { getImage, queuePdf } from '../services/uploads.js';
+import { blobToDataUrl } from '../services/images.js';
+import { allPhotos, loadThumbs } from './step-foto.js';
+
+const cell = (c) => typeof c === 'object'
+  ? html`<td rowspan="${c.rowSpan}" class="border border-black p-1 align-top">${c.content}</td>`
+  : html`<td class="border border-black p-1 align-top">${c}</td>`;
+
+function a4(r, profile) {
+  const ident = [
+    ['Kegiatan', r.kegiatan], ['Nomor Surat Tugas', r.nomorSurat], ['Tempat Tugas', formatTempatTugas(r.tempatTugas)],
+    ['Tanggal Tugas', r.tanggalMulai ? formatTanggalTugas(r.tanggalMulai, r.tanggalSelesai || r.tanggalMulai) : ''],
+    ['Pembebanan Anggaran', r.pembebanan],
+  ];
+  const body = buildKegiatanBody(r.days);
+  const sections = r.fotoSections.filter((s) => s.groups.some((g) => g.photos.length));
+  return html`<div class="flex flex-col gap-gutter-md overflow-x-auto bg-white p-gutter-lg text-[12px] leading-snug text-black shadow" style="font-family:'Times New Roman',Times,serif">
+    <h3 class="text-center text-[15px] font-bold">LAPORAN PERJALANAN DINAS</h3>
+    <table><tbody>${ident.map(([k, v]) => html`<tr><td class="w-32 align-top">${k}</td><td class="w-3 align-top">:</td><td>${v}</td></tr>`)}</tbody></table>
+    <table class="w-full border-collapse">
+      <thead class="text-center font-bold"><tr>${['No', 'Hari/Tanggal', 'Jam', 'Kegiatan', 'Hasil Kegiatan'].map((h) => html`<th class="border border-black p-1">${h}</th>`)}</tr>
+        <tr class="font-normal">${[1, 2, 3, 4, 5].map((n) => html`<td class="border border-black p-1">(${n})</td>`)}</tr></thead>
+      <tbody>${body.length ? body.map((row) => html`<tr>${row.map(cell)}</tr>`)
+        : html`<tr><td colspan="5" class="border border-black p-2 text-center italic">Belum ada kegiatan</td></tr>`}</tbody>
+    </table>
+    <div class="ml-auto flex w-48 flex-col items-center text-center">
+      <span>${r.kotaTtd}, ${r.tanggalTtd ? formatTanggal(r.tanggalTtd) : ''}</span><span>Yang Melakukan Perjalanan</span>
+      ${profile?.signature ? html`<img src="${profile.signature}" alt="Tanda tangan" class="my-1 h-14 object-contain">` : html`<span class="my-1 h-14"></span>`}
+      <span>${profile?.fullName || r.userName}</span>
+    </div>
+    ${sections.map((s) => html`<div class="mt-gutter-md flex flex-col gap-2 border-t border-dashed border-gray-400 pt-gutter-md">
+      <h4 class="text-center font-bold">${s.judul}</h4>
+      ${s.groups.filter((g) => g.photos.length).map((g) => html`${g.judul ? html`<p class="text-center">${g.judul}</p>` : ''}
+        ${photoRows(g.photos.length).map((idx) => html`<div class="flex justify-center gap-2">${idx.map((i) => html`
+          <img data-thumb="${g.photos[i].id}" alt="" class="${idx.length === 1 ? 'w-3/5' : 'w-2/5'} object-contain">`)}</div>`)}`)}
+    </div>`)}
+  </div>`;
+}
+
+export function view(ctx) {
+  const r = ctx.report;
+  const warnings = validateReport(r, state.profile);
+  const pdfState = r.status === 'selesai'
+    ? (r.pdfFileId ? html`<span class="chip-done">${icon('cloud_done', 'text-[14px]')}PDF tersimpan di Drive</span>` : html`<span class="chip-wait">${icon('cloud_upload', 'text-[14px]')}PDF menunggu diunggah</span>`)
+    : html`<span class="chip-draft">Draft</span>`;
+  return html`<section id="pratinjau" class="flex scroll-mt-24 flex-col gap-gutter-md">
+    <div class="flex items-center justify-between gap-gutter-sm"><h2 class="font-headline text-title-lg">Pratinjau Dokumen PDF A4</h2>${pdfState}</div>
+    ${warnings.length ? html`<div class="rounded bg-light-warning-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-warning-container">
+      <p class="flex items-center gap-gutter-xs font-label text-label-md">${icon('warning', 'text-[18px]')}Periksa sebelum membuat PDF</p>
+      <ul class="ml-gutter-lg list-disc">${warnings.map((w) => html`<li>${w}</li>`)}</ul></div>` : ''}
+    <div class="grid grid-cols-2 gap-gutter-sm">
+      <label class="flex flex-col"><span class="field-label">Kota tanda tangan</span><input class="field" data-ttd="kotaTtd" value="${r.kotaTtd}"></label>
+      <label class="flex flex-col"><span class="field-label">Tanggal tanda tangan</span><input type="date" class="field" data-ttd="tanggalTtd" value="${r.tanggalTtd}"></label>
+    </div>
+    <div data-a4>${a4(r, state.profile)}</div>
+  </section>`;
+}
+
+export const barAction = () => html`<button type="button" data-act="pdf" class="btn-primary flex-1">${icon('download', 'text-[20px]')}Unduh & Simpan PDF</button>`;
+
+export function bind(root, ctx) {
+  on(root, 'change', '[data-ttd]', (e, t) => {
+    ctx.change((x) => { x[t.dataset.ttd] = t.value; });
+    root.querySelector('[data-a4]').innerHTML = String(a4(ctx.report, state.profile));
+    loadThumbs(root.querySelector('[data-a4]'), ctx);
+  });
+  on(root, 'click', '[data-act=pdf]', (e, t) => {
+    t.disabled = true;
+    makePdf(ctx).finally(() => { if (t.isConnected) t.disabled = false; });
+  });
+}
+
+async function makePdf(ctx) {
+  const r = ctx.report;
+  const warnings = validateReport(r, state.profile);
+  if (warnings.length && !(await confirmDialog(`Masih ada yang perlu diperiksa:\n• ${warnings.join('\n• ')}\n\nTetap buat PDF?`, { ok: 'Tetap buat PDF' }))) return;
+
+  // Gambar: lokal dulu, lalu Drive. PDF tidak dibuat bila ada foto yang tidak tersedia.
+  const images = new Map();
+  let missing = 0;
+  for (const p of allPhotos(r)) {
+    const rec = await getImage(r.id, p.id, r.driveFiles?.[p.id]).catch(() => null);
+    if (!rec?.blob) { missing++; continue; }
+    images.set(p.id, { dataUrl: await blobToDataUrl(rec.blob), width: rec.width, height: rec.height });
+  }
+  if (missing) { toast(`${missing} foto belum tersedia di perangkat ini, sambungkan internet.`, 'error'); return; }
+
+  try {
+    await loadScript('js/vendor/jspdf.umd.min.js');
+    await loadScript('js/vendor/jspdf.plugin.autotable.min.js');
+  } catch (e) { toast(`${e.message}. Buka aplikasi sekali saat online agar tersimpan.`, 'error'); return; }
+  const blob = generatePdf(r, state.profile, images, { jsPDF: window.jspdf.jsPDF, autoTable: window.autoTable });
+  const fileName = pdfFileName(r);
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+
+  ctx.change((x) => { x.status = 'selesai'; }, { keepStatus: true, now: true, redraw: true });
+  await queuePdf(r, blob, fileName);
+  toast(navigator.onLine ? 'PDF diunduh dan sedang dikirim ke Drive kantor.' : 'PDF diunduh. Akan dikirim ke Drive kantor saat ada sinyal.');
+}
