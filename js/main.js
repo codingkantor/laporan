@@ -85,3 +85,8 @@ if (USE_EMULATORS) {
 }
 
 start();
+
+// Aplikasi bisa dibuka tanpa sinyal setelah kunjungan pertama.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.error('Service worker gagal dipasang:', e));
+}

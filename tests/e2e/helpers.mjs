@@ -17,8 +17,9 @@ export async function setup() {
   return { server, browser, close: async () => { await browser.close(); server.close(); } };
 }
 
-export async function newPage(browser) {
-  const ctx = await browser.newContext({ viewport: { width: 400, height: 860 } });
+// Service worker diblokir kecuali diminta: page.route (Apps Script palsu) tidak melihat permintaan lewat SW.
+export async function newPage(browser, { serviceWorkers = 'block' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, serviceWorkers });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error('[pageerror]', e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.error('[console]', m.text()); });
