@@ -97,3 +97,9 @@ export function adminPage(active, title, subtitle, body) {
     </div>
   </div>`;
 }
+
+// Wadah baru per tampilan: listener delegasi dipasang di sini, ikut hilang saat pindah halaman.
+export function viewRoot(el) {
+  el.innerHTML = '<div></div>';
+  return el.firstElementChild;
+}

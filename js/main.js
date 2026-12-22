@@ -4,16 +4,20 @@ import { auth } from './firebase.js';
 import { USE_EMULATORS } from './config.js';
 import { state, setState, subscribe, isAdmin } from './state.js';
 import { route, start, renderNow, navigate } from './router.js';
-import { watchProfile, watchAdmins } from './services/data.js';
+import { watchProfile, watchAdmins, watchUsers } from './services/data.js';
 import { startQueue } from './services/uploads.js';
 import { html, mount } from './ui.js';
 import { renderLogin, renderPending } from './views/login.js';
 import { renderProfile } from './views/profile.js';
-import { appPage, netChip } from './views/layout.js';
+import { appPage, netChip, setPendingCount } from './views/layout.js';
 import { createAndOpen, mountEditor } from './views/report-editor.js';
 import { renderHome } from './views/home.js';
 import { renderReportsList } from './views/reports-list.js';
 import { mountReportView } from './views/report-view.js';
+import { renderApprovals } from './views/admin-approvals.js';
+import { renderAdminReports } from './views/admin-reports.js';
+import { renderMaster } from './views/admin-master.js';
+import { renderAdmins } from './views/admin-admins.js';
 
 // ── Rute ───────────────────────────────────────────────────────────────
 route('/login', (el) => renderLogin(el), { public: true });
@@ -25,6 +29,13 @@ route('/laporan', (el) => renderReportsList(el));
 route('/laporan/baru', () => createAndOpen());
 route('/laporan/:id/edit', (el, { id }) => mountEditor(el, id));
 route('/laporan/:id', (el, { id }) => mountReportView(el, id));
+route('/admin', (el) => renderAdminReports(el), { admin: true });
+route('/admin/laporan/:id', (el, { id }) => mountReportView(el, id, { readOnly: true, back: '#/admin' }), { admin: true });
+route('/admin/persetujuan', (el) => renderApprovals(el), { admin: true });
+route('/admin/desa', (el) => renderMaster(el, 'desa'), { admin: true });
+route('/admin/template', (el) => renderMaster(el, 'template'), { admin: true });
+route('/admin/kategori', (el) => renderMaster(el, 'kategori'), { admin: true });
+route('/admin/admin', (el) => renderAdmins(el), { admin: true });
 route('.*', (el) => mount(el, appPage('#/', html`<p>Halaman tidak ditemukan. <a class="underline" href="#/">Kembali ke Beranda</a></p>`)), { notFound: true });
 
 // ── Keadaan ────────────────────────────────────────────────────────────
@@ -44,6 +55,13 @@ onAuthStateChanged(auth, (user) => {
 
 window.addEventListener('online', () => setState({ online: true }));
 window.addEventListener('offline', () => setState({ online: false }));
+
+// Badge "Persetujuan Petugas" di menu admin.
+let stopPending = null;
+subscribe(() => {
+  if (isAdmin() && !stopPending) stopPending = watchUsers('menunggu', (l) => setPendingCount(l.length));
+  if (!isAdmin() && stopPending) { stopPending(); stopPending = null; setPendingCount(0); }
+});
 
 subscribe(() => {
   const path = location.hash.replace(/^#/, '');

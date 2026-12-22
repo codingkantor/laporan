@@ -5,7 +5,7 @@ import { auth } from '../firebase.js';
 import { html, icon, mount, on, toast } from '../ui.js';
 import { state, isAdmin } from '../state.js';
 import { saveProfile } from '../services/data.js';
-import { appPage } from './layout.js';
+import { appPage, viewRoot } from './layout.js';
 
 const STATUS = {
   disetujui: html`<span class="chip-done">${icon('verified_user', 'text-[14px]')}Disetujui</span>`,
@@ -30,6 +30,7 @@ function trimmedPng(canvas) {
 }
 
 export function renderProfile(el, { onboarding = false } = {}) {
+  el = viewRoot(el);
   const p = state.profile;
   const u = state.user;
   const body = html`

@@ -3,7 +3,7 @@ import { GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstati
 import { auth } from '../firebase.js';
 import { html, icon, mount, on, toast } from '../ui.js';
 import { state } from '../state.js';
-import { logo } from './layout.js';
+import { logo, viewRoot } from './layout.js';
 
 function shell(card) {
   return html`<div class="mx-auto flex min-h-screen max-w-md flex-col gap-gutter-xl bg-light-surface px-gutter-lg py-section">
@@ -18,6 +18,7 @@ function shell(card) {
 }
 
 export function renderLogin(el) {
+  el = viewRoot(el);
   mount(el, shell(html`<section class="card flex flex-col gap-gutter-lg p-gutter-xl">
     <div><h2 class="font-headline text-title-lg">Masuk Petugas Lapangan</h2>
       <p class="mt-gutter-xs text-body-md text-light-on-surface-variant">Gunakan akun Google Anda. Login pertama membutuhkan koneksi internet, setelah itu aplikasi siap dipakai offline.</p></div>
@@ -36,6 +37,7 @@ export function renderLogin(el) {
 }
 
 export function renderPending(el) {
+  el = viewRoot(el);
   const ditolak = state.profile?.status === 'ditolak';
   mount(el, shell(html`<section class="flex flex-col gap-gutter-md rounded-lg border border-light-outline-variant ${ditolak ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-warning-container text-light-on-warning-container'} p-gutter-lg">
       <h2 class="flex items-center gap-gutter-sm font-headline text-title-lg">${icon(ditolak ? 'block' : 'hourglass_top')}${ditolak ? 'Akses Ditolak' : 'Menunggu Persetujuan Admin'}</h2>

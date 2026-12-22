@@ -1,0 +1,104 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, newPage, signIn, ownerSet, ownerGet, waitDoc, fakeGateway } from './helpers.mjs';
+import { SEED_DESA } from '../../js/seed-desa.js';
+
+const URL0 = 'http://127.0.0.1:5050/?emulator#';
+const thisMonth = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 7);
+let env, page, ctx, adminUid;
+const calls = [];
+
+const report = (userId, userName, over) => ({
+  userId, userName, jenis: 'perjadin', nomorSurat: 'T-142A/81093/KS.110/2026', kegiatan: 'Melakukan Pendataan Survei Kesejahteraan Tahun 2026',
+  namaSurvei: 'Survei Kesejahteraan', tempatTugas: [], tanggalMulai: `${thisMonth}-07`, tanggalSelesai: `${thisMonth}-09`, bulan: thisMonth,
+  days: [], fotoSections: [], kotaTtd: 'Namrole', tanggalTtd: `${thisMonth}-09`, status: 'draft', updatedAt: new Date(), ...over,
+});
+
+before(async () => {
+  env = await setup();
+  ({ page, ctx } = await newPage(env.browser));
+  await fakeGateway(page, (b) => { calls.push(b); return b.action === 'getFile' ? { base64: Buffer.from('%PDF-1.4').toString('base64'), mimeType: 'application/pdf' } : {}; });
+  await page.getByText('Masuk Petugas Lapangan').waitFor();
+  adminUid = await signIn(page, 'admin@example.com', 'admin');
+  await ownerSet('config/admins', { uids: [adminUid] });
+  await ownerSet(`users/${adminUid}`, { fullName: 'Admin Kantor', email: 'admin@example.com', signature: 'data:image/png;base64,AA', status: 'disetujui', createdAt: new Date() });
+  for (const [i, n] of ['Marvel Jisen Solissa', 'Yosafat Lesnussa', 'Melsi Solin Syauta'].entries()) {
+    await ownerSet(`users/p${i}`, { fullName: n, email: `p${i}@example.com`, signature: 'data:image/png;base64,AA', status: 'menunggu', createdAt: new Date(Date.UTC(2026, 11, 20 + i)) });
+  }
+  await ownerSet('reports/rA', report('p0', 'Marvel Jisen Solissa', { status: 'selesai', pdfFileId: 'pdf-A' }));
+  await ownerSet('reports/rB', report('p1', 'Yosafat Lesnussa', { namaSurvei: 'KSA' }));
+  await ownerSet('reports/rC', report('p1', 'Yosafat Lesnussa', { bulan: '2025-01', namaSurvei: 'Bulan Lain' }));
+  await page.getByText('Halo, Admin Kantor').waitFor();
+});
+after(() => env.close());
+
+test('persetujuan: badge, pilih semua, setujui terpilih dalam satu batch', async () => {
+  await page.goto(`${URL0}/admin/persetujuan`);
+  await page.getByText('p2@example.com').waitFor();
+  assert.equal(await page.locator('[data-pending-badge]').first().textContent(), '3');
+  await page.locator('[data-all]').check();
+  await page.getByRole('button', { name: 'Setujui terpilih (3)' }).click();
+  await page.getByText('Tidak ada petugas di tab ini.').waitFor();
+  for (const i of [0, 1, 2]) {
+    const d = await waitDoc(`users/p${i}`, (x) => x.fields.status.stringValue === 'disetujui');
+    assert.equal(d.fields.approvedBy.stringValue, adminUid);
+  }
+});
+
+test('desa: isi data awal 81 desa; impor hanya menambah kode baru', async () => {
+  await page.goto(`${URL0}/admin/desa`);
+  await page.getByRole('button', { name: /Isi data awal/ }).click();
+  await page.getByText('6 kecamatan, 81 desa aktif').waitFor();
+  const [kk, nk, kd, nd] = SEED_DESA[0];
+  const row = (kec, namaKec, desa, namaDesa, sls) => [`8109${kec}${desa}${sls}`, '81', 'MALUKU', '09', 'BURU SELATAN', kec, namaKec, desa, namaDesa, sls, `RT ${sls}`].join('\t');
+  const tsv = [row(kk, nk, kd, nd, '000100'), row(kk, nk, kd, nd, '000200'), row('010', 'NAMROLE', '999', 'DESA  BARU', '000100')].join('\n');
+  await page.getByRole('button', { name: /Impor Daftar Desa/ }).click();
+  await page.locator('dialog textarea[name=tsv]').fill(tsv);
+  await page.locator('dialog').getByRole('button', { name: 'Impor' }).click();
+  await page.getByText('1 desa baru ditambahkan (1 sudah ada).').waitFor();
+  assert.equal((await waitDoc('desa/8109010999')).fields.nama.stringValue, 'Desa Baru');
+});
+
+test('template & kategori: isi data awal lalu ubah urutan', async () => {
+  await page.goto(`${URL0}/admin/template`);
+  await page.getByRole('button', { name: /Isi data awal/ }).click();
+  await page.locator('tbody tr').nth(7).waitFor();
+  await page.locator('tbody tr').nth(1).locator('[data-move="-1"]').click();
+  await page.waitForFunction(() => document.querySelector('tbody tr').textContent.includes('Koordinasi dengan Kepala Desa'));
+  await page.goto(`${URL0}/admin/kategori`);
+  await page.getByRole('button', { name: /Isi data awal/ }).click();
+  await page.getByText('Dokumentasi Transport perjalanan ke Desa {desa}').waitFor();
+  assert.equal(await page.locator('tbody tr').count(), 5);
+});
+
+test('pantau laporan: filter bulan ini + status, lihat tanpa edit, PDF dari Drive', async () => {
+  await page.goto(`${URL0}/admin`);
+  await page.locator('[data-report="rB"]').waitFor();
+  assert.equal(await page.locator('[data-report="rC"]').count(), 0);
+  await page.locator('[data-f=status]').selectOption('selesai');
+  await page.locator('[data-report="rB"]').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('[data-report]').count(), 1);
+
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), page.locator('[data-report="rA"] [data-pdf]').click()]);
+  await popup.waitForLoadState().catch(() => {});
+  assert.deepEqual([calls.at(-1).action, calls.at(-1).reportId, calls.at(-1).driveFileId], ['getFile', 'rA', 'pdf-A']);
+
+  await page.locator('[data-report="rA"]').getByRole('link', { name: 'Lihat' }).click();
+  await page.getByText('LAPORAN PERJALANAN DINAS').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Edit' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Hapus' }).count(), 0);
+});
+
+test('kelola admin: admin terakhir tidak bisa dicabut; tambah lalu cabut', async () => {
+  await page.goto(`${URL0}/admin/admin`);
+  await page.getByText('Admin Kantor (Anda)').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Cabut' }).isDisabled(), true);
+  await page.locator('[data-candidate]').selectOption('p2');
+  await page.getByRole('button', { name: /Jadikan admin/ }).click();
+  await page.getByText('p2@example.com').first().waitFor();
+  await waitDoc('config/admins', (d) => d.fields.uids.arrayValue.values.length === 2);
+  await page.locator('[data-uid="p2"] [data-revoke]').click();
+  await page.locator('dialog').getByRole('button', { name: 'Cabut' }).click();
+  await waitDoc('config/admins', (d) => d.fields.uids.arrayValue.values.length === 1);
+  assert.equal((await ownerGet('config/admins')).fields.uids.arrayValue.values[0].stringValue, adminUid);
+});
