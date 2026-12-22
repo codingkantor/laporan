@@ -1,0 +1,48 @@
+// Mengurai teks hasil OCR surat tugas. Setiap field dicari di seluruh teks (bukan per baris)
+// agar tahan tata letak dua kolom. Field yang tidak ditemukan bernilai null; tidak pernah melempar.
+import { BULAN } from './dates.js';
+
+const BULAN_RE = BULAN.join('|');
+const DATE = `(\\d{1,2})\\s+(${BULAN_RE})\\s+(\\d{4})`;
+
+function iso(d, bulan, y) {
+  const m = BULAN.findIndex((b) => b.toLowerCase() === bulan.toLowerCase()) + 1;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function first(re, t, group = 1) {
+  const m = t.match(re);
+  return m ? m[group].trim() : null;
+}
+
+export function parseSuratTugas(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+
+  const nomor = first(/\b([A-Z]-\w+\/\d+\/[\w.]+\/\d{4})\b/, t);
+
+  let tanggalMulai = null, tanggalSelesai = null;
+  const range = t.match(new RegExp(`${DATE}\\s*s\\.?\\s*d\\.?\\s*${DATE}`, 'i'));
+  const single = t.match(new RegExp(`Pelaksanaan\\s*:?\\s*${DATE}`, 'i'));
+  if (range) {
+    tanggalMulai = iso(range[1], range[2], range[3]);
+    tanggalSelesai = iso(range[4], range[5], range[6]);
+  } else if (single) {
+    tanggalMulai = tanggalSelesai = iso(single[1], single[2], single[3]);
+  }
+
+  let kegiatan = null, tempatText = null;
+  const keg = t.match(/(Melakukan\s.+?Tahun\s+\d{4})/i);
+  if (keg) {
+    kegiatan = keg[1];
+    const rest = t.slice(keg.index + keg[0].length);
+    tempatText = first(new RegExp(`^\\s*di\\s+(.+?)(?=\\s+(?:Waktu|Pembebanan)\\b|\\s+${DATE}|$)`, 'i'), rest);
+  }
+
+  const pembebanan = first(/(GG[\s.]*\d{4}.*?\d{6})/, t);
+
+  let nama = first(/\bNama\s*:\s*(.+?)(?=\s+Jabatan\b|\s*:|$)/i, t)
+    ?? first(/\bPembebanan\s*:\s*([^:]+?)\s*:/i, t);
+  if (nama && (/\d/.test(nama) || nama.length > 60)) nama = null;
+
+  return { nomor, nama, kegiatan, tempatText, tanggalMulai, tanggalSelesai, pembebanan };
+}
