@@ -8,6 +8,8 @@
     "test:rules": "firebase emulators:exec --only firestore \"node --test tests/rules/rules.test.js\""
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.1",
     "jspdf": "4.2.1",
     "jspdf-autotable": "5.0.9",
     "signature_pad": "5.1.9"

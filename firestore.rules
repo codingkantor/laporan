@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function adminsPath() { return /databases/$(database)/documents/config/admins; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+
+    function isAdmin() {
+      return signedIn() && exists(adminsPath()) && me() in get(adminsPath()).data.uids;
+    }
+    function isApproved() {
+      return signedIn() && exists(userPath(me())) && get(userPath(me())).data.status == 'disetujui';
+    }
+    // Boleh membuat/mengubah laporan sendiri: petugas disetujui atau admin.
+    function canWork() { return isAdmin() || isApproved(); }
+
+    match /config/admins {
+      allow read: if signedIn();
+      // Admin terakhir tidak bisa dicabut.
+      allow write: if isAdmin()
+        && request.resource.data.uids is list
+        && request.resource.data.uids.size() >= 1;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow create: if signedIn() && me() == uid
+        && (request.resource.data.status == 'menunggu' || isAdmin());
+      // Pemilik mengubah profil tanpa menyentuh status; admin hanya mengubah status.
+      allow update: if signedIn() && (
+        (me() == uid && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['status', 'approvedBy', 'approvedAt']))
+        || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'approvedBy', 'approvedAt', 'updatedAt']))
+      );
+    }
+
+    match /reports/{id} {
+      // resource == null: membaca laporan yang belum ada tidak membocorkan apa pun,
+      // dan memberi 404 (bukan 403) ke Apps Script saat laporan belum tersinkron.
+      allow read: if signedIn() && (resource == null || resource.data.userId == me() || isAdmin());
+      allow create: if canWork() && request.resource.data.userId == me();
+      allow update: if canWork() && resource.data.userId == me() && request.resource.data.userId == me();
+      allow delete: if canWork() && resource.data.userId == me();
+    }
+
+    match /{col}/{id} {
+      allow read: if signedIn() && col in ['desa', 'activityTemplates', 'photoCategories'];
+      allow write: if isAdmin() && col in ['desa', 'activityTemplates', 'photoCategories'];
+    }
+  }
+}
