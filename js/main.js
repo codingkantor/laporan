@@ -5,6 +5,7 @@ import { USE_EMULATORS } from './config.js';
 import { state, setState, subscribe, isAdmin } from './state.js';
 import { route, start, renderNow, navigate } from './router.js';
 import { watchProfile, watchAdmins } from './services/data.js';
+import { startQueue } from './services/uploads.js';
 import { html, mount } from './ui.js';
 import { renderLogin, renderPending } from './views/login.js';
 import { renderProfile } from './views/profile.js';
@@ -19,6 +20,7 @@ route('/', (el) => mount(el, appPage('#/', html`<h1 class="font-headline text-he
 route('.*', (el) => mount(el, appPage('#/', html`<p>Halaman tidak ditemukan. <a class="underline" href="#/">Kembali ke Beranda</a></p>`)), { notFound: true });
 
 // ── Keadaan ────────────────────────────────────────────────────────────
+let queueStarted = false;
 let stopProfile = null;
 let stopAdmins = null;
 
@@ -27,6 +29,7 @@ onAuthStateChanged(auth, (user) => {
   stopProfile = stopAdmins = null;
   if (!user) { setState({ ready: true, user: null, profile: undefined, adminUids: [] }); return; }
   setState({ ready: true, user, profile: undefined });
+  if (!queueStarted) { queueStarted = true; startQueue(); }
   stopAdmins = watchAdmins((adminUids) => setState({ adminUids }));
   stopProfile = watchProfile(user.uid, (profile) => setState({ profile }));
 });

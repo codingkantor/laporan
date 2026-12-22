@@ -155,12 +155,12 @@ test('getFile only for files referenced by the report; admin may read', () => {
   const env = makeEnv(base);
   const up = env.call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64 });
   assert.equal(env.call({ action: 'getFile', idToken: 't1', reportId: 'r1', driveFileId: up.driveFileId }).code, 'FORBIDDEN');
-  base.reports.r1.fotoSections = [{ groups: [{ photos: [{ id: 'p1', driveFileId: up.driveFileId }] }] }];
+  base.reports.r1.driveFiles = { p1: up.driveFileId };
   const got = env.call({ action: 'getFile', idToken: 't1', reportId: 'r1', driveFileId: up.driveFileId });
   assert.equal(got.base64, B64);
   assert.equal(env.call({ action: 'getFile', idToken: 'ta', reportId: 'r1', driveFileId: up.driveFileId }).base64, B64);
   assert.equal(env.call({ action: 'getFile', idToken: 't3', reportId: 'r1', driveFileId: up.driveFileId }).code, 'FORBIDDEN');
-  base.reports.r1.fotoSections = [];
+  delete base.reports.r1.driveFiles;
 });
 
 test('deleteFiles trashes own photos even after removal from report, not others', () => {

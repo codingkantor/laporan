@@ -99,11 +99,10 @@ function readReport(reportId, ctx) {
 
 function requireOwner(r, ctx) { if (r.userId !== ctx.uid) fail('FORBIDDEN', 'Bukan pemilik laporan'); }
 
+// ID file Drive yang tercatat di laporan: peta driveFiles {photoId: fileId} dan pdfFileId.
 function referencedIds(r) {
-  var ids = [];
-  (r.fotoSections || []).forEach(function (s) {
-    (s.groups || []).forEach(function (g) { (g.photos || []).forEach(function (p) { if (p.driveFileId) ids.push(p.driveFileId); }); });
-  });
+  var map = r.driveFiles || {};
+  var ids = Object.keys(map).map(function (k) { return map[k]; });
   if (r.pdfFileId) ids.push(r.pdfFileId);
   return ids;
 }

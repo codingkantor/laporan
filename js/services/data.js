@@ -63,13 +63,21 @@ export async function getUsersByIds(uids) {
 // ── Laporan ────────────────────────────────────────────────────────────
 export const newReportId = () => doc(collection(db, 'reports')).id;
 
+// Simpan isi laporan dari editor. driveFiles/pdfFileId/pdfUpdatedAt hanya ditulis antrean upload
+// (setDriveFile/setPdfFile), jadi tidak ikut dikirim di sini agar salinan lama editor tidak menimpanya.
 export function saveReport(report) {
-  const { id, ...data } = report;
+  const { id, driveFiles, pdfFileId, pdfUpdatedAt, ...data } = report;
   return setDoc(doc(db, 'reports', id), {
     ...data, bulan: bulanOf(report),
     createdAt: report.createdAt ?? serverTimestamp(), updatedAt: serverTimestamp(),
-  });
+  }, { merge: true });
 }
+
+export const setDriveFile = (reportId, photoId, fileId) =>
+  updateDoc(doc(db, 'reports', reportId), { [`driveFiles.${photoId}`]: fileId });
+
+export const setPdfFile = (reportId, fileId) =>
+  updateDoc(doc(db, 'reports', reportId), { pdfFileId: fileId, pdfUpdatedAt: serverTimestamp() });
 
 export function watchReport(id, cb) {
   return onSnapshot(doc(db, 'reports', id), (s) => cb(s.exists() ? { id: s.id, ...s.data() } : null),
