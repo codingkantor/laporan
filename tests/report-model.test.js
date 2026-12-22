@@ -1,0 +1,92 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { newReport, syncDays, buildFotoSections, validateReport, bulanOf } from '../js/lib/report-model.js';
+
+test('newReport defaults', () => {
+  const r = newReport({ id: 'r1', userId: 'u1', userName: 'Melsi', today: '2026-09-16' });
+  assert.equal(r.id, 'r1');
+  assert.equal(r.status, 'draft');
+  assert.equal(r.jenis, 'perjadin');
+  assert.equal(r.kotaTtd, 'Namrole');
+  assert.equal(r.tanggalTtd, '2026-09-16');
+  assert.deepEqual(r.days, []);
+  assert.deepEqual(r.fotoSections, []);
+  assert.equal(r.nomorSurat, '');
+});
+
+test('syncDays keeps existing, adds new with previous desa', () => {
+  const days = [{ date: '2026-09-07', desaId: 'd4', rows: [{ kegiatan: 'A' }] }];
+  const r = syncDays(days, '2026-09-07', '2026-09-09', 'd9');
+  assert.deepEqual(r.days.map((d) => d.date), ['2026-09-07', '2026-09-08', '2026-09-09']);
+  assert.equal(r.days[0].rows[0].kegiatan, 'A');
+  assert.equal(r.days[1].desaId, 'd4');
+  assert.equal(r.days[2].desaId, 'd4');
+  assert.deepEqual(r.droppedWithData, []);
+});
+
+test('syncDays first new day uses default desa', () => {
+  assert.equal(syncDays([], '2026-09-07', '2026-09-07', 'd9').days[0].desaId, 'd9');
+});
+
+test('syncDays reports dropped days that had rows', () => {
+  const days = [
+    { date: '2026-09-07', desaId: 'd4', rows: [{ kegiatan: 'A' }] },
+    { date: '2026-09-08', desaId: 'd4', rows: [] },
+    { date: '2026-09-09', desaId: 'd4', rows: [{ kegiatan: 'B' }] }];
+  const r = syncDays(days, '2026-09-08', '2026-09-08', 'd4');
+  assert.deepEqual(r.days.map((d) => d.date), ['2026-09-08']);
+  assert.deepEqual(r.droppedWithData, ['2026-09-07', '2026-09-09']);
+});
+
+test('syncDays across year boundary', () => {
+  assert.equal(syncDays([], '2026-12-30', '2027-01-02', null).days.length, 4);
+});
+
+test('syncDays with missing dates returns empty', () => {
+  assert.deepEqual(syncDays([], '', '', null), { days: [], droppedWithData: [] });
+});
+
+test('buildFotoSections keeps photos, drops removed desa, keeps custom', () => {
+  const cats = [{ judul: 'Sampai di Desa {desa}', urutan: 1, aktif: true },
+    { judul: 'Lama {desa}', urutan: 2, aktif: false }];
+  const existing = [
+    { desaId: 'd3', judul: 'Dokumentasi Kegiatan Pendataan di Desa Hote',
+      groups: [{ judul: 'Sampai di Desa Hote', photos: [{ id: 'p1', order: 1 }] }] },
+    { desaId: 'dX', judul: 'Dokumentasi Kegiatan Pendataan di Desa X', groups: [] },
+    { desaId: null, custom: true, judul: 'Dokumentasi Transport perjalanan dari Desa Hote ke Namrole', groups: [{ judul: '', photos: [] }] }];
+  const out = buildFotoSections([{ desaId: 'd3', desa: 'Hote', kecamatan: 'Waesama' }], cats, existing);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].judul, 'Dokumentasi Kegiatan Pendataan di Desa Hote');
+  assert.deepEqual(out[0].groups.map((g) => g.judul), ['Sampai di Desa Hote']);
+  assert.equal(out[0].groups[0].photos[0].id, 'p1');
+  assert.equal(out[1].custom, true);
+});
+
+test('buildFotoSections orders categories by urutan', () => {
+  const cats = [{ judul: 'B {desa}', urutan: 2, aktif: true }, { judul: 'A {desa}', urutan: 1, aktif: true }];
+  const out = buildFotoSections([{ desaId: 'd1', desa: 'Hote', kecamatan: 'Waesama' }], cats, []);
+  assert.deepEqual(out[0].groups.map((g) => g.judul), ['A Hote', 'B Hote']);
+  assert.deepEqual(out[0].groups[0].photos, []);
+});
+
+test('validateReport lists empty day and missing signature', () => {
+  const r = newReport({ id: 'r1', userId: 'u', userName: 'N', today: '2026-09-16' });
+  r.days = [{ date: '2026-09-07', desaId: null, rows: [] }];
+  const w = validateReport(r, { signature: '' });
+  assert.ok(w.includes('Hari Senin, 07 September 2026 belum berisi kegiatan'));
+  assert.ok(w.some((m) => /tanda tangan/i.test(m)));
+  assert.ok(w.some((m) => /Nomor Surat Tugas/.test(m)));
+});
+
+test('validateReport ok for complete report', () => {
+  const r = newReport({ id: 'r1', userId: 'u', userName: 'N', today: '2026-09-16' });
+  Object.assign(r, { nomorSurat: 'T-1', kegiatan: 'K', pembebanan: 'GG', tanggalMulai: '2026-09-07', tanggalSelesai: '2026-09-07',
+    tempatTugas: [{ desaId: 'd', desa: 'Hote', kecamatan: 'Waesama' }],
+    days: [{ date: '2026-09-07', desaId: 'd', rows: [{ kegiatan: 'x' }] }] });
+  assert.deepEqual(validateReport(r, { signature: 'data:image/png;base64,AA' }), []);
+});
+
+test('bulanOf', () => {
+  assert.equal(bulanOf({ tanggalMulai: '2026-09-07' }), '2026-09');
+  assert.equal(bulanOf({ tanggalMulai: '' }), '');
+});
