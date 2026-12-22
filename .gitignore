@@ -1,0 +1,12 @@
+# data pribadi & dokumen internal — jangan dipublikasi
+*.docx
+~$*
+blueprint.md
+docs/
+stitch_lapor_jejak_pwa/
+# alat & hasil lokal
+node_modules/
+tools/
+tests/out/
+.superpowers/
+*.log
