@@ -107,14 +107,33 @@ function referencedIds(r) {
   return ids;
 }
 
-// File foto milik pemanggil: berada di Foto/<uid>/<reportId>/.
-function inOwnPhotoFolder(file, r, ctx) {
-  var p = file.getParents();
-  if (!p.hasNext()) return false;
-  var reportFolder = p.next();
-  var gp = reportFolder.getParents();
-  return reportFolder.getName() === r.id && gp.hasNext() && gp.next().getName() === ctx.uid;
+// driveFiles/pdfFileId ditulis oleh pemilik laporan sendiri, jadi tidak cukup sebagai bukti kepemilikan file.
+// Setiap file yang dibaca/ditimpa/dihapus juga harus berada di folder laporan itu di bawah ROOT_FOLDER_ID.
+function parentChain(file, n) {
+  var out = [], cur = file;
+  for (var i = 0; i < n; i++) {
+    var p = cur.getParents();
+    if (!p.hasNext()) break;
+    cur = p.next();
+    out.push(cur);
+  }
+  return out;
 }
+
+// Foto laporan: Lapor Jejak/Foto/<pemilik>/<reportId>/<file>.
+function isReportPhoto(file, r) {
+  var c = parentChain(file, 4);
+  return c.length === 4 && c[0].getName() === r.id && c[1].getName() === r.userId
+    && c[2].getName() === 'Foto' && c[3].getId() === prop('ROOT_FOLDER_ID');
+}
+
+// PDF laporan: pdfFileId yang tercatat, di Lapor Jejak/PDF/<tahun>/<bulan>/.
+function isReportPdf(file, r) {
+  var c = parentChain(file, 4);
+  return file.getId() === r.pdfFileId && c.length === 4 && c[2].getName() === 'PDF' && c[3].getId() === prop('ROOT_FOLDER_ID');
+}
+
+function belongsToReport(file, r) { return isReportPhoto(file, r) || isReportPdf(file, r); }
 
 // ── Folder ───────────────────────────────────────────────────────────
 function root() {
@@ -171,7 +190,7 @@ var ACTIONS = {
     if (b.driveFileId && b.driveFileId === r.pdfFileId) {
       var file = null;
       try { file = DriveApp.getFileById(b.driveFileId); } catch (e) { file = null; }
-      if (file) {
+      if (file && isReportPdf(file, r)) {
         Drive.Files.update({ name: name }, b.driveFileId, blob);
         file.setName(name);
         file.moveTo(folder);
@@ -184,19 +203,20 @@ var ACTIONS = {
   getFile: function (b, ctx) {
     var r = readReport(b.reportId, ctx); // aturan Firestore: pemilik atau admin
     if (referencedIds(r).indexOf(b.driveFileId) < 0) fail('FORBIDDEN', 'File bukan bagian laporan ini');
-    var blob = DriveApp.getFileById(b.driveFileId).getBlob();
+    var file = DriveApp.getFileById(b.driveFileId);
+    if (!belongsToReport(file, r)) fail('FORBIDDEN', 'File bukan bagian laporan ini');
+    var blob = file.getBlob();
     return { base64: Utilities.base64Encode(blob.getBytes()), mimeType: blob.getContentType() };
   },
 
   deleteFiles: function (b, ctx) {
     var r = readReport(b.reportId, ctx);
     requireOwner(r, ctx);
-    var refs = referencedIds(r);
     var trashed = 0;
     (b.driveFileIds || []).forEach(function (id) {
       var file;
       try { file = DriveApp.getFileById(id); } catch (e) { return; } // sudah tidak ada
-      if (refs.indexOf(id) < 0 && !inOwnPhotoFolder(file, r, ctx)) fail('FORBIDDEN', 'File bukan milik Anda');
+      if (!belongsToReport(file, r)) fail('FORBIDDEN', 'File bukan milik laporan ini');
       file.setTrashed(true);
       trashed++;
     });

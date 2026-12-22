@@ -170,3 +170,21 @@ test('deleteFiles trashes own photos even after removal from report, not others'
   assert.equal(env.call({ action: 'deleteFiles', idToken: 't1', reportId: 'r1', driveFileIds: [up.driveFileId] }).ok, true);
   assert.equal(env.drive.files.get(up.driveFileId).trashed, true);
 });
+
+test('file IDs written into a report cannot reach Drive files outside that report\'s folders', () => {
+  const reports = { r1: { userId: 'u1', fotoSections: [], pdfFileId: null }, r3: { userId: 'u3', fotoSections: [], pdfFileId: null } };
+  const { call, drive } = makeEnv({ ...base, reports });
+  const secret = drive.root.createFolder('Keuangan').createFile({ name: 'gaji.xlsx', bytes: [1, 2, 3], mime: 'x' });
+  const other = call({ action: 'uploadPhoto', idToken: 't3', reportId: 'r3', photoId: 'q1', base64: B64 }).driveFileId;
+  // Pemilik laporan bisa menulis driveFiles/pdfFileId sendiri lewat SDK, melewati editor.
+  reports.r1.driveFiles = { p8: secret.id, p9: other };
+  reports.r1.pdfFileId = secret.id;
+  for (const id of [secret.id, other]) {
+    assert.equal(call({ action: 'getFile', idToken: 't1', reportId: 'r1', driveFileId: id }).code, 'FORBIDDEN');
+    assert.equal(call({ action: 'deleteFiles', idToken: 't1', reportId: 'r1', driveFileIds: [id] }).code, 'FORBIDDEN');
+  }
+  assert.equal(secret.trashed || drive.files.get(other).trashed, false);
+  const up = call({ action: 'uploadPdf', idToken: 't1', reportId: 'r1', fileName: 'x.pdf', tanggalMulai: '2026-09-07', driveFileId: secret.id, base64: B64 });
+  assert.notEqual(up.driveFileId, secret.id);
+  assert.deepEqual([secret.bytes, secret.parentF.name], [[1, 2, 3], 'Keuangan']);
+});
