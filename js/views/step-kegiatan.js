@@ -1,7 +1,7 @@
 // Langkah 2: Kegiatan Harian, satu kartu per tanggal (blueprint §7.2 Langkah 2; mockup buat_laporan_kegiatan_harian).
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatHariTanggal } from '../lib/dates.js';
-import { nextDesa } from '../lib/report-model.js';
+import { nextDesa, retargetDayDesa, fillRowPlaceholders } from '../lib/report-model.js';
 import { fillPlaceholders, nextJamMulai, chainJam, shiftJam } from '../lib/text.js';
 
 const iconBtn = (attrs, ic, label, extra = '') => html`<button type="button" ${attrs} aria-label="${label}" title="${label}"
@@ -53,7 +53,8 @@ function dayCard(day, i, tempat) {
 export function view(ctx) {
   const r = ctx.report;
   if (!r.days.length) {
-    return html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Isi Tanggal Tugas di langkah Identitas dulu; kartu per hari terbentuk otomatis.</p>`;
+    const n = r.templateDays?.length;
+    return html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Isi Tanggal Tugas di langkah Identitas dulu; kartu per hari terbentuk otomatis.${n ? ` Kegiatan ${n} hari dari laporan yang disalin akan terpasang berurutan.` : ''}</p>`;
   }
   return html`${r.tempatTugas.length ? '' : html`<p class="rounded bg-light-warning-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-warning-container">Pilih Tempat Tugas di langkah Identitas agar desa per hari bisa dipilih.</p>`}
     ${r.days.map((d, i) => dayCard(d, i, r.tempatTugas))}`;
@@ -126,7 +127,7 @@ export function bind(root, ctx) {
   });
   on(root, 'change', '[data-day-desa]', (e, t) => {
     const { i } = pos(t);
-    ctx.change((r) => { r.days[i].desaId = t.value || null; });
+    ctx.change((r) => { retargetDayDesa(r, i, t.value); fillRowPlaceholders(r); }, { redraw: true });
   });
   on(root, 'click', '[data-add-row]', (e, t) => addRows(ctx, pos(t).i, [{}]));
   on(root, 'click', '[data-from-template]', (e, t) => pickTemplates(ctx, pos(t).i));

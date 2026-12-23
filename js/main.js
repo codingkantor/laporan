@@ -4,7 +4,7 @@ import { auth } from './firebase.js';
 import { USE_EMULATORS } from './config.js';
 import { state, setState, subscribe, isAdmin } from './state.js';
 import { route, start, renderNow, navigate } from './router.js';
-import { watchProfile, watchAdmins, watchUsers } from './services/data.js';
+import { watchProfile, watchAdmins, watchUsers, setPetugasName } from './services/data.js';
 import { startQueue } from './services/uploads.js';
 import { syncNow } from './services/sync.js';
 import { html, mount } from './ui.js';
@@ -43,15 +43,24 @@ route('.*', (el) => mount(el, appPage('#/', html`<p>Halaman tidak ditemukan. <a 
 let queueStarted = false;
 let stopProfile = null;
 let stopAdmins = null;
+let petugasName = null;
 
 onAuthStateChanged(auth, (user) => {
   stopProfile?.(); stopAdmins?.();
   stopProfile = stopAdmins = null;
+  petugasName = null;
   if (!user) { setState({ ready: true, user: null, profile: undefined, adminUids: [] }); return; }
   setState({ ready: true, user, profile: undefined });
   if (!queueStarted) { queueStarted = true; startQueue(); }
   stopAdmins = watchAdmins((adminUids) => setState({ adminUids }));
-  stopProfile = watchProfile(user.uid, (profile) => setState({ profile }));
+  stopProfile = watchProfile(user.uid, (profile) => {
+    setState({ profile });
+    // Nama di daftar "Kirim ke Petugas" mengikuti profil (juga mengisi daftar untuk petugas lama).
+    if (profile?.status === 'disetujui' && profile.fullName && profile.fullName !== petugasName) {
+      petugasName = profile.fullName;
+      setPetugasName(user.uid, profile.fullName);
+    }
+  });
 });
 
 document.addEventListener('click', (e) => { const btn = e.target.closest('[data-sync]'); if (btn) syncNow(btn); });

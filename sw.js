@@ -55,6 +55,7 @@ const FILES = [
   'js/views/profile.js',
   'js/views/report-editor.js',
   'js/views/report-view.js',
+  'js/views/report-share.js',
   'js/views/reports-list.js',
   'js/views/step-foto.js',
   'js/views/step-identitas.js',

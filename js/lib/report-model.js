@@ -17,15 +17,16 @@ export function newReport({ id, userId, userName, today }) {
   };
 }
 
-export function syncDays(days, start, end, defaultDesaId) {
+// templateDays (dari laporan yang disalin): baris kegiatan untuk hari baru menurut urutannya.
+export function syncDays(days, start, end, defaultDesaId, templateDays) {
   if (!start || !end) return { days: [], droppedWithData: (days || []).filter((d) => d.rows?.length).map((d) => d.date) };
   const byDate = new Map((days || []).map((d) => [d.date, d]));
   const wanted = daysInRange(start, end);
   const keep = new Set(wanted);
   const out = [];
   let prevDesa = defaultDesaId ?? null;
-  for (const date of wanted) {
-    const day = byDate.get(date) ?? { date, desaId: prevDesa, rows: [] };
+  for (const [k, date] of wanted.entries()) {
+    const day = byDate.get(date) ?? { date, desaId: prevDesa, rows: structuredClone(templateDays?.[k]?.rows || []) };
     out.push(day);
     prevDesa = day.desaId ?? prevDesa;
   }
@@ -121,3 +122,49 @@ export function fillDayDesa(days, tempatTugas) {
 const canon = (v) => Array.isArray(v) ? v.map(canon)
   : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v;
 export const sameContent = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+
+const tempatOf = (r, desaId) => r.tempatTugas.find((t) => t.desaId === desaId);
+const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const swapDesa = (text, from, to) => (text || '').replace(new RegExp(`Desa ${escRe(from)}(?![\\p{L}\\d])`, 'gu'), `Desa ${to}`);
+const mapRows = (rows, fn) => rows.forEach((row) => { row.kegiatan = fn(row.kegiatan); row.hasil = fn(row.hasil); });
+
+// Salinan laporan untuk perjalanan lain (milik sendiri atau petugas lain): kegiatan dan baris tetap,
+// semua yang khusus satu perjalanan dikosongkan; nama desa di teks kembali menjadi {desa}/{desaBerikut}.
+export function copyReport(src, { id, userId, userName, today }) {
+  const r = newReport({ id, userId, userName, today });
+  for (const k of ['jenis', 'kegiatan', 'namaSurvei', 'namaSurveiManual', 'pembebanan', 'kotaTtd']) r[k] = src[k] ?? r[k];
+  // Salinan dari salinan yang belum diberi tanggal: baris masih di templateDays.
+  if (!src.days?.length) r.templateDays = structuredClone(src.templateDays || []);
+  else r.templateDays = src.days.map((day, k) => {
+    const rows = structuredClone(day.rows || []);
+    const own = tempatOf(src, day.desaId), next = nextDesa(src, k);
+    if (next) mapRows(rows, (t) => swapDesa(t, next.desa, '{desaBerikut}'));
+    if (own) mapRows(rows, (t) => swapDesa(t, own.desa, '{desa}'));
+    return { rows };
+  });
+  r.fotoSections = (src.fotoSections || []).filter((s) => s.custom)
+    .map((s) => ({ ...s, groups: s.groups.map((g) => ({ ...g, photos: [] })) }));
+  return r;
+}
+
+// Isi placeholder di baris kegiatan yang desanya sudah diketahui (baris dari salinan atau template).
+export function fillRowPlaceholders(r) {
+  r.days.forEach((day, k) => {
+    const own = tempatOf(r, day.desaId), next = nextDesa(r, k);
+    const vars = { desa: own?.desa, kecamatan: own?.kecamatan, desaBerikut: next?.desa, kecamatanBerikut: next?.kecamatan, survei: r.namaSurvei || undefined };
+    mapRows(day.rows, (t) => fillPlaceholders(t || '', vars));
+  });
+}
+
+// Desa hari i diganti: "Desa <lama>" di baris hari itu, dan di baris perjalanan hari sebelumnya yang menuju
+// desa lama, ikut diganti ke desa baru (atau kembali ke placeholder bila desa dikosongkan).
+export function retargetDayDesa(r, i, newDesaId) {
+  const old = tempatOf(r, r.days[i].desaId), neu = tempatOf(r, newDesaId);
+  if (old) {
+    for (let k = 0; k < i; k++) {
+      if (nextDesa(r, k)?.desaId === old.desaId) mapRows(r.days[k].rows, (t) => swapDesa(t, old.desa, neu ? neu.desa : '{desaBerikut}'));
+    }
+    mapRows(r.days[i].rows, (t) => swapDesa(t, old.desa, neu ? neu.desa : '{desa}'));
+  }
+  r.days[i].desaId = newDesaId || null;
+}

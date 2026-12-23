@@ -3,7 +3,7 @@
 // cache lokal langsung memperbarui pembacaan (onSnapshot).
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, startAfter,
-  getDocs, onSnapshot, writeBatch, serverTimestamp, documentId,
+  getDocs, onSnapshot, writeBatch, serverTimestamp, documentId, addDoc,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { db } from '../firebase.js';
 import { bulanOf } from '../lib/report-model.js';
@@ -42,14 +42,35 @@ export function watchUsers(status, cb) {
   return onSnapshot(q, (s) => cb(snapList(s)), logErr('membaca pengguna'));
 }
 
-export async function setUsersStatus(uids, status, adminUid) {
-  for (let i = 0; i < uids.length; i += 500) {
+// names: {uid: fullName} untuk daftar nama petugas (petugas/{uid}); yang dinonaktifkan dihapus dari daftar.
+export async function setUsersStatus(uids, status, adminUid, names = {}) {
+  for (let i = 0; i < uids.length; i += 250) {
     const b = writeBatch(db);
-    uids.slice(i, i + 500).forEach((uid) => b.update(doc(db, 'users', uid),
-      { status, approvedBy: adminUid, approvedAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    uids.slice(i, i + 250).forEach((uid) => {
+      b.update(doc(db, 'users', uid), { status, approvedBy: adminUid, approvedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      if (status === 'disetujui') b.set(doc(db, 'petugas', uid), { nama: names[uid] || '' });
+      else b.delete(doc(db, 'petugas', uid));
+    });
     await b.commit();
   }
 }
+
+// ── Salin & kirim laporan ke petugas lain ─────────────────────────────
+export const setPetugasName = (uid, nama) => setDoc(doc(db, 'petugas', uid), { nama }).catch(logErr('menyimpan nama petugas'));
+
+export async function listPetugas() {
+  return snapList(await getDocs(collection(db, 'petugas'))).filter((p) => p.nama).sort((a, b) => a.nama.localeCompare(b.nama));
+}
+
+export const sendTransfer = (t) => addDoc(collection(db, 'transfers'), { ...t, createdAt: serverTimestamp() });
+
+export function watchInbox(uid, cb) {
+  const q = query(collection(db, 'transfers'), where('toUid', '==', uid));
+  return onSnapshot(q, (s) => cb(snapList(s).sort((a, b) => (b.createdAt?.seconds ?? 9e9) - (a.createdAt?.seconds ?? 9e9))),
+    logErr('membaca laporan masuk'));
+}
+
+export const deleteTransfer = (id) => deleteDoc(doc(db, 'transfers', id)).catch(logErr('menghapus laporan masuk'));
 
 export async function getUsersByIds(uids) {
   const out = [];

@@ -56,7 +56,8 @@ export function renderApprovals(el) {
   on(el, 'click', '[data-set]', (e, t) => {
     const uids = [...picked];
     // Tidak ditunggu: cache lokal langsung memperbarui daftar; galat dilaporkan bila server menolak.
-    setUsersStatus(uids, t.dataset.set, state.user.uid).catch((err) => toast(`Gagal menyimpan: ${err.message}`, 'error'));
+    const names = Object.fromEntries(users.map((u) => [u.id, u.fullName || '']));
+    setUsersStatus(uids, t.dataset.set, state.user.uid, names).catch((err) => toast(`Gagal menyimpan: ${err.message}`, 'error'));
     picked.clear();
     toast(`${uids.length} petugas ${t.dataset.set === 'disetujui' ? 'disetujui' : 'dinonaktifkan/ditolak'}.`);
   });

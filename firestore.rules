@@ -40,10 +40,26 @@ service cloud.firestore {
     match /reports/{id} {
       // resource == null: membaca laporan yang belum ada tidak membocorkan apa pun,
       // dan memberi 404 (bukan 403) ke Apps Script saat laporan belum tersinkron.
-      allow read: if signedIn() && (resource == null || resource.data.userId == me() || isAdmin());
+      // Petugas disetujui boleh membaca laporan petugas lain (untuk disalin); mengubah tetap hanya pemilik.
+      allow read: if signedIn() && (resource == null || resource.data.userId == me() || canWork());
       allow create: if canWork() && request.resource.data.userId == me();
       allow update: if canWork() && resource.data.userId == me() && request.resource.data.userId == me();
       allow delete: if canWork() && resource.data.userId == me();
+    }
+
+    // Daftar nama petugas untuk "Kirim ke Petugas". Hanya nama: users/ berisi NIP dan tanda tangan.
+    match /petugas/{uid} {
+      allow read: if canWork();
+      allow write: if isAdmin()
+        || (canWork() && me() == uid && request.resource.data.keys().hasOnly(['nama']));
+    }
+
+    // Laporan yang dikirim ke petugas lain: payload = salinan yang sudah dibersihkan.
+    match /transfers/{id} {
+      allow create: if canWork() && request.resource.data.fromUid == me()
+        && request.resource.data.toUid is string;
+      allow read, delete: if signedIn()
+        && (resource.data.fromUid == me() || resource.data.toUid == me());
     }
 
     match /{col}/{id} {
