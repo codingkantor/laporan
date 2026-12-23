@@ -10,7 +10,7 @@ export const firebaseConfig = {
 };
 
 // URL Web App Apps Script (Deploy → Web app → URL yang berakhiran /exec).
-export const GATEWAY_URL = 'ISI_URL_APPS_SCRIPT';
+export const GATEWAY_URL = 'https://script.google.com/macros/s/AKfycbzJe8vBPXdOmnMH5FIEmy6bJnfHcV1CNYEKEAgsTqMOv8Y-owYD7zUJLS6ng4EVJUq1dg/exec';
 
 // Pengembangan lokal: http://localhost:5000/?emulator memakai Firebase Emulator (auth 9099, firestore 8080).
 export const USE_EMULATORS = ['localhost', '127.0.0.1'].includes(location.hostname)
