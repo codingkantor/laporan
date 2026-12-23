@@ -45,3 +45,13 @@ test('admin without approval status still reaches beranda', async () => {
   await ownerSet(`users/${uid}`, { fullName: 'Admin Kantor', signature: 'data:image/png;base64,AA', status: 'menunggu' });
   await page.getByText('Halo, Admin Kantor').waitFor();
 });
+
+test('approved petugas can sign out from Profil', async () => {
+  const { page } = await newPage(env.browser);
+  const uid = await signIn(page, 'keluar@example.com', 'keluar');
+  await ownerSet(`users/${uid}`, { fullName: 'Petugas Keluar', signature: 'data:image/png;base64,AA', status: 'disetujui' });
+  await page.getByText('Halo, Petugas Keluar').waitFor();
+  await page.goto('http://127.0.0.1:5050/?emulator#/profil');
+  await page.getByRole('button', { name: 'Keluar' }).click();
+  await page.getByText('Masuk Petugas Lapangan').waitFor();
+});
