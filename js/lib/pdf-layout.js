@@ -27,3 +27,12 @@ export function photoRows(count) {
   for (let i = 0; i < count; i += 2) rows.push(i + 1 < count ? [i, i + 1] : [i]);
   return rows;
 }
+
+// Aturan halaman dokumentasi (permintaan pengguna): grup "Kegiatan Pendataan…" selalu mulai di halaman baru;
+// dokumentasi transport (grup "Dokumentasi Transport…" atau bagian tambahan) juga, dan sisa halamannya
+// dibiarkan kosong untuk menempel kwitansi. Dikenali dari awal judul.
+export function pageRule(section, group) {
+  const j = (group?.judul || '').trim().toLowerCase();
+  if (section.custom || j.startsWith('dokumentasi transport')) return { newPage: true, blankAfter: true };
+  return { newPage: j.startsWith('kegiatan pendataan'), blankAfter: false };
+}

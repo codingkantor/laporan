@@ -5,7 +5,7 @@ import { state } from '../state.js';
 import { validateReport } from '../lib/report-model.js';
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
-import { buildKegiatanBody, photoRows } from '../lib/pdf-layout.js';
+import { buildKegiatanBody, photoRows, pageRule } from '../lib/pdf-layout.js';
 import { pdfFileName } from '../lib/filename.js';
 import { generatePdf } from '../services/pdf.js';
 import { getImage, queuePdf } from '../services/uploads.js';
@@ -40,9 +40,12 @@ export function a4(r, profile) {
     </div>
     ${sections.map((s) => html`<div class="mt-gutter-md flex flex-col gap-2 border-t border-dashed border-gray-400 pt-gutter-md">
       <h4 class="text-center font-bold">${s.judul}</h4>
-      ${s.groups.filter((g) => g.photos.length).map((g) => html`${g.judul ? html`<p class="text-center">${g.judul}</p>` : ''}
+      ${s.groups.filter((g) => g.photos.length).map((g) => { const rule = pageRule(s, g); return html`
+        ${rule.newPage ? html`<p class="text-center text-[10px] italic text-gray-500" data-page-break>— halaman baru —</p>` : ''}
+        ${g.judul ? html`<p class="text-center">${g.judul}</p>` : ''}
         ${photoRows(g.photos.length).map((idx) => html`<div class="flex justify-center gap-2">${idx.map((i) => html`
-          <img data-thumb="${g.photos[i].id}" alt="" class="${idx.length === 1 ? 'w-3/5' : 'w-2/5'} object-contain">`)}</div>`)}`)}
+          <img data-thumb="${g.photos[i].id}" alt="" class="${idx.length === 1 ? 'w-3/5' : 'w-2/5'} object-contain">`)}</div>`)}
+        ${rule.blankAfter ? html`<div class="flex h-24 items-center justify-center border border-dashed border-gray-400 text-[11px] italic text-gray-500" data-kwitansi>Sisa halaman dikosongkan untuk menempel kwitansi</div>` : ''}`; })}
     </div>`)}
   </div>`;
 }
