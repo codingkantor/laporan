@@ -17,7 +17,7 @@ test('levenshtein', () => {
 
 test('exact and typo match', () => {
   assert.deepEqual(matchDesa('Desa Mngeswaen Kecamatan Fena Fafan', LIST),
-    [{ desaId: 'd1', desa: 'Mngeswaen', kecamatan: 'Fena Fafan' }]);
+    [{ desaId: 'd1', desa: 'Mngeswaen', kecamatan: 'Fena Fafan', jenis: 'desa' }]);
   assert.equal(matchDesa('Desa Mngeswaon Kecamatan Fena Fafan', LIST)[0].desaId, 'd1');
 });
 

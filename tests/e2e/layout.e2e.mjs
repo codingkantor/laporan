@@ -40,11 +40,11 @@ test('PC: menu di samping kiri, kartu laporan beberapa kolom', async () => {
     await page.waitForURL(/\/edit$/);
   }
   await page.goto('http://127.0.0.1:5050/?emulator#/laporan');
+  const list = page.locator('[data-list]');
+  await list.waitFor();
   assert.equal(await page.locator('nav[aria-label="Navigasi utama"]:visible').count(), 1);
   const b = await page.locator('aside:has(nav[aria-label="Navigasi utama"])').boundingBox();
   assert.ok(b.x === 0 && b.height >= 790 && b.width < 320, `menu samping: ${JSON.stringify(b)}`);
-  const list = page.locator('[data-list]');
-  await list.waitFor();
   const cols = await list.evaluate((n) => getComputedStyle(n).gridTemplateColumns.split(' ').length);
   assert.ok(cols >= 2, `kolom kartu: ${cols}`);
 });

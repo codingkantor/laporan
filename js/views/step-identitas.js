@@ -1,6 +1,6 @@
 // Langkah 1: Identitas + baca surat tugas (blueprint §7.2 Langkah 1, §7.3; mockup buat_laporan_identitas).
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
-import { formatTempatTugas, extractNamaSurvei } from '../lib/text.js';
+import { formatTempatTugas, extractNamaSurvei, namaTempat, jenisTempat } from '../lib/text.js';
 import { formatTanggalTugas, formatHariTanggal } from '../lib/dates.js';
 import { syncDays, buildFotoSections, applySuratTugas, fillDayDesa, fillRowPlaceholders } from '../lib/report-model.js';
 import { parseSuratTugas } from '../lib/surat-tugas.js';
@@ -25,17 +25,20 @@ const note = (kind) => {
 const preview = (text) => html`<div class="rounded bg-light-surface-container-low px-gutter-md py-gutter-sm">
   <span class="font-label text-label-sm text-light-on-surface-variant">Format di PDF: </span><span class="font-body text-body-sm text-light-on-surface">${text}</span></div>`;
 
-function desaResults(ctx, q) {
-  q = q.trim().toLowerCase();
+function desaResults(ctx, raw) {
+  const typed = raw.trim().replace(/\s+/g, ' '), q = typed.toLowerCase();
   if (!q) return '';
-  if (!ctx.master.desa.length) return html`<p class="px-gutter-xs font-body text-body-sm text-light-on-surface-variant">${ctx.master.desaLoaded ? 'Daftar desa belum diisi admin.' : 'Memuat daftar desa…'}</p>`;
   const chosen = new Set(ctx.report.tempatTugas.map((t) => t.desaId));
   const hits = ctx.master.desa.filter((d) => !chosen.has(d.id)
-    && (d.nama.toLowerCase().includes(q) || d.kecamatan.toLowerCase().includes(q))).slice(0, 8);
-  if (!hits.length) return html`<p class="px-gutter-xs font-body text-body-sm text-light-on-surface-variant">Desa tidak ditemukan.</p>`;
-  return html`<ul class="card divide-y divide-light-outline-variant overflow-hidden">${hits.map((d) => html`<li>
+    && (d.nama.toLowerCase().includes(q) || (d.kecamatan || '').toLowerCase().includes(q))).slice(0, 8);
+  // Tempat yang tidak ada di daftar admin (mis. perusahaan sekali kunjungan) bisa ditambahkan apa adanya.
+  const manual = html`<li><button type="button" data-add-manual class="flex w-full items-center gap-gutter-sm px-gutter-md py-gutter-sm text-left text-light-primary hover:bg-light-surface-container-low">
+    ${icon('add', 'text-[20px]')}<span class="font-body text-body-md">Tambah "<b>${typed}</b>" sebagai tempat tugas</span></button></li>`;
+  const note = !ctx.master.desa.length ? (ctx.master.desaLoaded ? 'Daftar tempat belum diisi admin.' : 'Memuat daftar tempat…') : hits.length ? '' : 'Tidak ada di daftar.';
+  return html`${note ? html`<p class="px-gutter-xs pb-gutter-xs font-body text-body-sm text-light-on-surface-variant">${note}</p>` : ''}
+    <ul class="card divide-y divide-light-outline-variant overflow-hidden">${hits.map((d) => html`<li>
     <button type="button" data-add-desa="${d.id}" class="flex w-full items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm text-left hover:bg-light-surface-container-low">
-      <span class="font-body text-body-md">Desa ${d.nama}</span><span class="font-body text-body-sm text-light-on-surface-variant">Kec. ${d.kecamatan}</span></button></li>`)}</ul>`;
+      <span class="font-body text-body-md">${namaTempat(d)}</span>${d.kecamatan ? html`<span class="font-body text-body-sm text-light-on-surface-variant">Kec. ${d.kecamatan}</span>` : ''}</button></li>`)}${manual}</ul>`;
 }
 
 export function view(ctx) {
@@ -74,14 +77,14 @@ export function view(ctx) {
       <input class="field" data-field="namaSurvei" value="${r.namaSurvei}" autocomplete="off"></label>
 
     <div class="flex flex-col gap-gutter-sm">
-      <label for="desa-search" class="field-label">Tempat Tugas (Pilih Desa)</label>
+      <label for="desa-search" class="field-label">Tempat Tugas (Desa, Instansi, atau Tempat Lain)</label>
       <div class="relative flex items-center">${icon('search', 'pointer-events-none absolute left-3 text-[20px] text-light-on-surface-variant')}
-        <input id="desa-search" type="search" class="field pl-10" placeholder="Cari desa atau kecamatan..." data-desa-search autocomplete="off"></div>
+        <input id="desa-search" type="search" class="field pl-10" placeholder="Cari atau ketik nama tempat..." data-desa-search autocomplete="off"></div>
       <div data-desa-results></div>
       ${r.tempatTugas.length ? html`<div class="flex flex-wrap gap-gutter-xs">${r.tempatTugas.map((t) => html`
         <span class="inline-flex items-center gap-1 rounded-full bg-light-primary-container py-1 pl-2.5 pr-1 font-label text-label-sm text-light-on-primary-container">
-          Desa ${t.desa} (${t.kecamatan})
-          <button type="button" data-remove-desa="${t.desaId}" class="rounded-full p-0.5 hover:bg-white/20" aria-label="Hapus Desa ${t.desa}">${icon('close', 'text-[14px]')}</button></span>`)}</div>
+          ${namaTempat(t)}${t.kecamatan ? ` (${t.kecamatan})` : ''}
+          <button type="button" data-remove-desa="${t.desaId}" class="rounded-full p-0.5 hover:bg-white/20" aria-label="Hapus ${namaTempat(t)}">${icon('close', 'text-[14px]')}</button></span>`)}</div>
         ${preview(formatTempatTugas(r.tempatTugas))}` : ''}
     </div>
 
@@ -129,7 +132,13 @@ export function bind(root, ctx) {
   on(root, 'input', '[data-desa-search]', ctx.refreshDesa);
   on(root, 'click', '[data-add-desa]', (e, t) => {
     const d = ctx.master.desa.find((x) => x.id === t.dataset.addDesa);
-    if (d) commit(ctx, { tempatTugas: [...ctx.report.tempatTugas, { desaId: d.id, desa: d.nama, kecamatan: d.kecamatan }] });
+    if (d) commit(ctx, { tempatTugas: [...ctx.report.tempatTugas, { desaId: d.id, desa: d.nama, kecamatan: d.kecamatan || '', jenis: jenisTempat(d) }] });
+  });
+  on(root, 'click', '[data-add-manual]', () => {
+    const nama = search.value.trim().replace(/\s+/g, ' ');
+    if (!nama) return;
+    const id = `manual-${Date.now().toString(36)}`;
+    commit(ctx, { tempatTugas: [...ctx.report.tempatTugas, { desaId: id, desa: nama, kecamatan: '', jenis: 'lainnya' }] });
   });
   on(root, 'click', '[data-remove-desa]', (e, t) => {
     commit(ctx, { tempatTugas: ctx.report.tempatTugas.filter((x) => x.desaId !== t.dataset.removeDesa) });
@@ -206,8 +215,8 @@ async function reviewAndApply(ctx, text) {
     ${field('nomor', 'Nomor Surat Tugas', p.nomor)}
     ${field('kegiatan', 'Kegiatan', p.kegiatan, 'textarea')}
     <fieldset class="flex flex-col gap-gutter-xs"><legend class="field-label">Tempat Tugas${known.length ? '' : unread}</legend>
-      ${known.map((m) => html`<label class="flex items-center gap-gutter-sm font-body text-body-md"><input type="checkbox" name="desa" value="${m.desaId}" checked> Desa ${m.desa} (${m.kecamatan})</label>`)}
-      ${unknown.length ? html`<p class="font-body text-body-sm text-light-error">Tidak ada di daftar desa: ${unknown.map((m) => m.desa).join(', ')}. Pilih manual setelah ini.</p>` : ''}
+      ${known.map((m) => html`<label class="flex items-center gap-gutter-sm font-body text-body-md"><input type="checkbox" name="desa" value="${m.desaId}" checked> ${namaTempat(m)}${m.kecamatan ? ` (${m.kecamatan})` : ''}</label>`)}
+      ${unknown.length ? html`<p class="font-body text-body-sm text-light-error">Tidak ada di daftar: ${unknown.map((m) => m.desa).join(', ')}. Cari atau ketik manual setelah ini.</p>` : ''}
     </fieldset>
     <div class="grid grid-cols-2 gap-gutter-sm">
       <label class="flex flex-col"><span class="field-label">Mulai${p.tanggalMulai ? '' : unread}</span><input type="date" class="field" name="mulai" value="${p.tanggalMulai || ''}"></label>

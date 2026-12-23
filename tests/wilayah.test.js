@@ -41,3 +41,19 @@ test('matchDesa against real seed', () => {
   assert.deepEqual(matchDesa('Desa Leksula, Desa Waeturen, Desa Waewali, dan Desa Slealale Kecamatan Leksula', list).map((x) => x.desaId),
     ['8109020008', '8109020002', '8109020024', '8109020015']);
 });
+
+test('generateKode: next free code in the same kecamatan; offices get a reserved kecamatan code no real kecamatan uses', async () => {
+  const { generateKode } = await import('../js/lib/wilayah.js');
+  const list = [
+    { id: '8109010001', nama: 'Waelo', kecamatan: 'Namrole' }, { id: '8109010002', nama: 'Elfule', kecamatan: 'Namrole' },
+    { id: '8109020001', nama: 'Leksula', kecamatan: 'Leksula' },
+    { id: '8109999001', nama: 'Dinas Pertanian Kabupaten Buru Selatan', kecamatan: '' },
+  ];
+  assert.equal(generateKode(list, { kecamatan: 'namrole', jenis: 'desa' }), '8109010003');
+  assert.equal(generateKode(list, { kecamatan: '', jenis: 'instansi' }), '8109999002');
+  assert.equal(generateKode(list, { kecamatan: 'Namrole', jenis: 'instansi' }), '8109999002'); // instansi tidak memakai kode kecamatan desa
+  assert.equal(generateKode(list, { kecamatan: 'Kecamatan Baru', jenis: 'desa' }), '8109999002');
+  // Kecamatan sungguhan berkode 999 → kode cadangan pindah ke 998.
+  const real999 = [...list, { id: '8109999005', nama: 'Desa Jauh', kecamatan: 'Jauh' }];
+  assert.equal(generateKode(real999, { jenis: 'instansi' }), '8109998001');
+});

@@ -32,8 +32,8 @@ export function renderApprovals(el) {
             class="rounded-full px-gutter-md py-gutter-xs font-label text-label-md ${tab === k ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container-low text-light-on-surface-variant'}">${label}</button>`)}</div>
           <div class="flex gap-gutter-sm">${ACTIONS[tab].map(([to, label, cls]) => html`<button type="button" data-set="${to}" class="${cls}" ${picked.size ? '' : html`disabled`}>${label}${picked.size ? ` (${picked.size})` : ''}</button>`)}</div>
         </div>
-        <div class="overflow-x-auto"><table class="w-full min-w-[36rem] text-left font-body text-body-md">
-          <thead class="bg-light-surface-container-low font-label text-label-md"><tr>
+        <div class="max-h-[70vh] overflow-auto"><table class="w-full min-w-[36rem] text-left font-body text-body-md">
+          <thead class="sticky top-0 z-10 bg-light-surface-container-low font-label text-label-md"><tr>
             <th class="w-12 p-gutter-md"><input type="checkbox" data-all aria-label="Pilih semua" ${all ? html`checked` : ''}></th>
             <th class="p-gutter-md">Nama Lengkap</th><th class="p-gutter-md">Email Google</th><th class="p-gutter-md">Tanggal Daftar</th></tr></thead>
           <tbody>${users.length ? users.map((u) => html`<tr class="border-t border-light-outline-variant">

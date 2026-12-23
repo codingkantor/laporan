@@ -7,17 +7,45 @@ export function joinIndo(items) {
   return `${items.slice(0, -1).join(', ')}, dan ${items[items.length - 1]}`;
 }
 
-export function formatTempatTugas(list) {
-  const groups = new Map();
-  for (const { desa, kecamatan } of list) {
-    if (!groups.has(kecamatan)) groups.set(kecamatan, []);
-    groups.get(kecamatan).push(`Desa ${desa}`);
-  }
-  return joinIndo([...groups].map(([kec, desa]) => `${joinIndo(desa)} Kecamatan ${kec}`));
+// Tempat tugas: desa, kelurahan, instansi (dinas/badan), perusahaan, atau tempat lain yang diketik petugas.
+// Data tanpa field jenis (data lama, hasil impor) ditebak dari awal namanya.
+export const JENIS_TEMPAT = { desa: 'Desa', kelurahan: 'Kelurahan', instansi: 'Instansi Pemerintah', perusahaan: 'Perusahaan', lainnya: 'Lainnya' };
+const INSTANSI = /^(dinas|badan|kantor|sekretariat|inspektorat|satuan|rsud|rumah sakit|puskesmas|dprd|polres|polsek|kodim|koramil|pengadilan|kejaksaan|kementerian|bappeda|bapenda|camat)\b/i;
+const PERUSAHAAN = /^(pt|cv|ud|bank|koperasi)\b/i;
+
+export function jenisTempat(t) {
+  if (t?.jenis) return t.jenis;
+  const n = (t?.desa ?? t?.nama ?? '').trim();
+  return INSTANSI.test(n) ? 'instansi' : PERUSAHAAN.test(n) ? 'perusahaan' : 'desa';
 }
 
+// Nama tempat seperti tercetak: hanya desa dan kelurahan yang diberi awalan.
+export function namaTempat(t) {
+  const n = t?.desa ?? t?.nama ?? '';
+  const j = jenisTempat(t);
+  return j === 'desa' || j === 'kelurahan' ? `${JENIS_TEMPAT[j]} ${n}` : n;
+}
+
+const berKecamatan = (t) => t.kecamatan && ['desa', 'kelurahan'].includes(jenisTempat(t));
+
+// Desa/kelurahan dikelompokkan per kecamatan; tempat lain ditulis namanya saja, sesuai urutan dipilih.
+export function formatTempatTugas(list) {
+  const parts = [], groups = new Map();
+  for (const t of list) {
+    if (!berKecamatan(t)) { parts.push(namaTempat(t)); continue; }
+    if (!groups.has(t.kecamatan)) { groups.set(t.kecamatan, []); parts.push(groups.get(t.kecamatan)); }
+    groups.get(t.kecamatan).push(namaTempat(t));
+  }
+  const kec = new Map([...groups].map(([k, v]) => [v, k]));
+  return joinIndo(parts.map((p) => (typeof p === 'string' ? p : `${joinIndo(p)} Kecamatan ${kec.get(p)}`)));
+}
+
+// "Desa {desa}" di template berarti nama tempat lengkap (vars.tempat), sehingga "Kepala Desa {desa}"
+// menjadi "Kepala Dinas …" untuk instansi. Tanpa vars.tempat, {desa} diisi biasa.
 export function fillPlaceholders(text, vars) {
-  return text.replace(/\{(desaBerikut|kecamatanBerikut|desa|kecamatan|survei)\}/g, (m, key) => vars[key] ?? m);
+  return text
+    .replace(/Desa \{(desa|desaBerikut)\}/g, (m, key) => vars[key === 'desa' ? 'tempat' : 'tempatBerikut'] ?? m)
+    .replace(/\{(desaBerikut|kecamatanBerikut|desa|kecamatan|survei)\}/g, (m, key) => vars[key] ?? m);
 }
 
 export function formatJam(mulai, selesai) {

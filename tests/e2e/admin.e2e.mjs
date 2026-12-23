@@ -48,7 +48,7 @@ test('persetujuan: badge, pilih semua, setujui terpilih dalam satu batch', async
 test('desa: isi data awal 81 desa; impor hanya menambah kode baru', async () => {
   await page.goto(`${URL0}/admin/desa`);
   await page.getByRole('button', { name: /Isi data awal/ }).click();
-  await page.getByText('6 kecamatan, 81 desa aktif').waitFor();
+  await page.getByText('6 kecamatan, 81 desa/kelurahan, 0 tempat lain aktif').waitFor();
   const [kk, nk, kd, nd] = SEED_DESA[0];
   const row = (kec, namaKec, desa, namaDesa, sls) => [`8109${kec}${desa}${sls}`, '81', 'MALUKU', '09', 'BURU SELATAN', kec, namaKec, desa, namaDesa, sls, `RT ${sls}`].join('\t');
   const tsv = [row(kk, nk, kd, nd, '000100'), row(kk, nk, kd, nd, '000200'), row('010', 'NAMROLE', '999', 'DESA  BARU', '000100')].join('\n');

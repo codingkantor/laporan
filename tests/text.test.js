@@ -86,3 +86,36 @@ test('judulLaporan adds "Tahun YYYY" from kegiatan, else from tanggal mulai, nev
   assert.equal(judulLaporan({ namaSurvei: 'KSA', kegiatan: '', tanggalMulai: '' }), 'KSA');
   assert.equal(judulLaporan({ namaSurvei: '', kegiatan: '', tanggalMulai: '2026-12-14' }), 'Laporan tanpa judul');
 });
+
+test('jenisTempat: explicit jenis wins; otherwise guessed from the name', async () => {
+  const { jenisTempat } = await import('../js/lib/text.js');
+  assert.equal(jenisTempat({ desa: 'Waelo' }), 'desa');
+  assert.equal(jenisTempat({ desa: 'Dinas Pertanian Kabupaten Buru Selatan' }), 'instansi');
+  assert.equal(jenisTempat({ nama: 'Badan Pengelolaan Keuangan Dan Aset Daerah Kabupaten Buru Selatan' }), 'instansi');
+  assert.equal(jenisTempat({ nama: 'PT Sinar Laut' }), 'perusahaan');
+  assert.equal(jenisTempat({ nama: 'Dinasti' }), 'desa');
+  assert.equal(jenisTempat({ nama: 'Dinas Sosial', jenis: 'lainnya' }), 'lainnya');
+});
+
+test('namaTempat: only desa and kelurahan get a prefix', async () => {
+  const { namaTempat } = await import('../js/lib/text.js');
+  assert.equal(namaTempat({ desa: 'Waelo' }), 'Desa Waelo');
+  assert.equal(namaTempat({ nama: 'Namrole', jenis: 'kelurahan' }), 'Kelurahan Namrole');
+  assert.equal(namaTempat({ desa: 'Dinas Pertanian Kabupaten Buru Selatan' }), 'Dinas Pertanian Kabupaten Buru Selatan');
+  assert.equal(namaTempat({ desa: 'PT Sinar Laut Namrole', jenis: 'lainnya' }), 'PT Sinar Laut Namrole');
+});
+
+test('formatTempatTugas: desa grouped per kecamatan, other places by name alone, in order', () => {
+  const list = [
+    { desa: 'Waelo', kecamatan: 'Namrole' }, { desa: 'Dinas Pertanian Kabupaten Buru Selatan', kecamatan: 'Namrole' },
+    { desa: 'Elfule', kecamatan: 'Namrole' }, { desa: 'PT Sinar Laut', kecamatan: '', jenis: 'lainnya' },
+  ];
+  assert.equal(formatTempatTugas(list), 'Desa Waelo dan Desa Elfule Kecamatan Namrole, Dinas Pertanian Kabupaten Buru Selatan, dan PT Sinar Laut');
+});
+
+test('fillPlaceholders: "Desa {desa}" becomes the place name (tempat), so templates fit offices too', () => {
+  const t = 'Koordinasi dengan Kepala Desa {desa}, lalu ke Desa {desaBerikut}';
+  assert.equal(fillPlaceholders(t, { desa: 'Dinas Pertanian', tempat: 'Dinas Pertanian', desaBerikut: 'Waelo', tempatBerikut: 'Desa Waelo' }),
+    'Koordinasi dengan Kepala Dinas Pertanian, lalu ke Desa Waelo');
+  assert.equal(fillPlaceholders(t, { desa: 'Waelo', desaBerikut: 'Elfule' }), 'Koordinasi dengan Kepala Desa Waelo, lalu ke Desa Elfule');
+});

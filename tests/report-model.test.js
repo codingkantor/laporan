@@ -252,3 +252,25 @@ test('paginate: slices pages, clamps the page, reports the range', async () => {
   assert.equal(paginate(list, 10, 9).page, 4); // halaman terlalu besar (mis. setelah hapus) → halaman terakhir
   assert.deepEqual(paginate([], 10, 1), { items: [], page: 1, pages: 1, from: 0, to: 0, total: 0 });
 });
+
+test('offices as tempat tugas: photo titles, retarget and copy use the place name without "Desa"', async () => {
+  const { buildFotoSections, retargetDayDesa, copyReport, fillRowPlaceholders } = await import('../js/lib/report-model.js');
+  const dinas = { desaId: 'i1', desa: 'Dinas Pertanian Kabupaten Buru Selatan', kecamatan: 'Namrole' };
+  const waelo = { desaId: 'd1', desa: 'Waelo', kecamatan: 'Namrole' };
+  const [s] = buildFotoSections([dinas], [{ judul: 'Sampai di Desa {desa}', urutan: 1 }], []);
+  assert.equal(s.judul, 'Dokumentasi Kegiatan Pendataan di Dinas Pertanian Kabupaten Buru Selatan');
+  assert.equal(s.groups[0].judul, 'Sampai di Dinas Pertanian Kabupaten Buru Selatan');
+
+  const r = newReport({ id: 'x', userId: 'u', userName: 'A', today: '2026-12-23' });
+  r.tempatTugas = [waelo, dinas];
+  r.days = [{ date: '2026-12-23', desaId: 'd1', rows: [{ kegiatan: 'Koordinasi dengan Kepala Desa Waelo', hasil: '' }] }];
+  retargetDayDesa(r, 0, 'i1');
+  assert.equal(r.days[0].rows[0].kegiatan, 'Koordinasi dengan Kepala Dinas Pertanian Kabupaten Buru Selatan');
+
+  const c = copyReport(r, { id: 'y', userId: 'u', userName: 'A', today: '2026-12-24' });
+  assert.equal(c.templateDays[0].rows[0].kegiatan, 'Koordinasi dengan Kepala Desa {desa}');
+
+  r.days[0].rows[0].kegiatan = 'Berangkat menuju Desa {desa}';
+  fillRowPlaceholders(r);
+  assert.equal(r.days[0].rows[0].kegiatan, 'Berangkat menuju Dinas Pertanian Kabupaten Buru Selatan');
+});

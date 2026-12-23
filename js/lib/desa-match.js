@@ -1,4 +1,5 @@
 // Mencocokkan teks Tempat Tugas (hasil OCR) dengan daftar desa secara longgar.
+import { jenisTempat } from './text.js';
 
 export function levenshtein(a, b) {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -57,7 +58,7 @@ export function matchDesa(tempatText, desaList) {
         }
       }
       result.push(best
-        ? { desaId: best.id, desa: best.nama, kecamatan: best.kecamatan }
+        ? { desaId: best.id, desa: best.nama, kecamatan: best.kecamatan || '', jenis: jenisTempat(best) }
         : { desaId: null, desa: raw, kecamatan: kec });
     }
   }

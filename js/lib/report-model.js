@@ -1,6 +1,6 @@
 // Bentuk data laporan (blueprint §6) dan aturan yang mengubahnya.
 import { daysInRange, formatHariTanggal, jenisFromRange } from './dates.js';
-import { fillPlaceholders, extractNamaSurvei } from './text.js';
+import { fillPlaceholders, extractNamaSurvei, namaTempat } from './text.js';
 
 export function newReport({ id, userId, userName, today }) {
   return {
@@ -38,13 +38,14 @@ export function buildFotoSections(tempatTugas, categories, existing) {
   const cats = categories.filter((c) => c.aktif !== false).sort((a, b) => a.urutan - b.urutan);
   const old = new Map((existing || []).filter((s) => !s.custom).map((s) => [s.desaId ?? s.judul, s]));
   const sections = tempatTugas.map((t) => {
-    const prev = old.get(t.desaId ?? `Dokumentasi Kegiatan Pendataan di Desa ${t.desa}`);
+    const judulBagian = `Dokumentasi Kegiatan Pendataan di ${namaTempat(t)}`;
+    const prev = old.get(t.desaId ?? judulBagian);
     const prevGroups = new Map((prev?.groups || []).map((g) => [g.judul, g]));
     return {
       desaId: t.desaId ?? null,
-      judul: `Dokumentasi Kegiatan Pendataan di Desa ${t.desa}`,
+      judul: judulBagian,
       groups: cats.map((c) => {
-        const judul = fillPlaceholders(c.judul, { desa: t.desa, kecamatan: t.kecamatan });
+        const judul = fillPlaceholders(c.judul, tempatVars(t));
         return { judul, photos: prevGroups.get(judul)?.photos ?? [] };
       }),
     };
@@ -125,7 +126,14 @@ export const sameContent = (a, b) => JSON.stringify(canon(a)) === JSON.stringify
 
 const tempatOf = (r, desaId) => r.tempatTugas.find((t) => t.desaId === desaId);
 const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const swapDesa = (text, from, to) => (text || '').replace(new RegExp(`Desa ${escRe(from)}(?![\\p{L}\\d])`, 'gu'), `Desa ${to}`);
+// Ganti nama tempat lama (mis. "Desa Waelo" atau "Dinas Pertanian …") di teks; to = tempat baru atau placeholder.
+const swapTempat = (text, from, to) => (text || '').replace(new RegExp(`${escRe(namaTempat(from))}(?![\\p{L}\\d])`, 'gu'), () => (typeof to === 'string' ? to : namaTempat(to)));
+
+// Nilai placeholder untuk satu tempat (dan tempat hari berikutnya).
+export const tempatVars = (own, next, survei) => ({
+  desa: own?.desa, kecamatan: own?.kecamatan, tempat: own ? namaTempat(own) : undefined,
+  desaBerikut: next?.desa, kecamatanBerikut: next?.kecamatan, tempatBerikut: next ? namaTempat(next) : undefined, survei: survei || undefined,
+});
 const mapRows = (rows, fn) => rows.forEach((row) => { row.kegiatan = fn(row.kegiatan); row.hasil = fn(row.hasil); });
 
 // Salinan laporan untuk perjalanan lain (milik sendiri atau petugas lain): kegiatan dan baris tetap,
@@ -138,8 +146,8 @@ export function copyReport(src, { id, userId, userName, today }) {
   else r.templateDays = src.days.map((day, k) => {
     const rows = structuredClone(day.rows || []);
     const own = tempatOf(src, day.desaId), next = nextDesa(src, k);
-    if (next) mapRows(rows, (t) => swapDesa(t, next.desa, '{desaBerikut}'));
-    if (own) mapRows(rows, (t) => swapDesa(t, own.desa, '{desa}'));
+    if (next) mapRows(rows, (t) => swapTempat(t, next, 'Desa {desaBerikut}'));
+    if (own) mapRows(rows, (t) => swapTempat(t, own, 'Desa {desa}'));
     return { rows };
   });
   r.fotoSections = (src.fotoSections || []).filter((s) => s.custom)
@@ -151,7 +159,7 @@ export function copyReport(src, { id, userId, userName, today }) {
 export function fillRowPlaceholders(r) {
   r.days.forEach((day, k) => {
     const own = tempatOf(r, day.desaId), next = nextDesa(r, k);
-    const vars = { desa: own?.desa, kecamatan: own?.kecamatan, desaBerikut: next?.desa, kecamatanBerikut: next?.kecamatan, survei: r.namaSurvei || undefined };
+    const vars = tempatVars(own, next, r.namaSurvei);
     mapRows(day.rows, (t) => fillPlaceholders(t || '', vars));
   });
 }
@@ -162,9 +170,9 @@ export function retargetDayDesa(r, i, newDesaId) {
   const old = tempatOf(r, r.days[i].desaId), neu = tempatOf(r, newDesaId);
   if (old) {
     for (let k = 0; k < i; k++) {
-      if (nextDesa(r, k)?.desaId === old.desaId) mapRows(r.days[k].rows, (t) => swapDesa(t, old.desa, neu ? neu.desa : '{desaBerikut}'));
+      if (nextDesa(r, k)?.desaId === old.desaId) mapRows(r.days[k].rows, (t) => swapTempat(t, old, neu || 'Desa {desaBerikut}'));
     }
-    mapRows(r.days[i].rows, (t) => swapDesa(t, old.desa, neu ? neu.desa : '{desa}'));
+    mapRows(r.days[i].rows, (t) => swapTempat(t, old, neu || 'Desa {desa}'));
   }
   r.days[i].desaId = newDesaId || null;
 }

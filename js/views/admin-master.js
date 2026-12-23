@@ -1,25 +1,33 @@
 // Admin: master data generik — Desa & Kecamatan, Template Kegiatan, Kategori Foto (blueprint §7.7; mockup admin_master_data).
 import { html, icon, mount, on, toast, formDialog } from '../ui.js';
 import { watchMaster, saveMaster, saveMasterBatch } from '../services/data.js';
-import { toDesa, parseWilayahTsv, titleCase } from '../lib/wilayah.js';
+import { toDesa, parseWilayahTsv, titleCase, generateKode } from '../lib/wilayah.js';
+import { JENIS_TEMPAT, jenisTempat, namaTempat } from '../lib/text.js';
 import { SEED_DESA } from '../seed-desa.js';
 import { SEED_TEMPLATES, SEED_CATEGORIES } from '../seed.js';
 import { adminPage, viewRoot } from './layout.js';
 
 const KINDS = {
   desa: {
-    coll: 'desa', href: '#/admin/desa', title: 'Desa & Kecamatan', noun: 'Desa',
-    sort: (a, b) => a.kecamatan.localeCompare(b.kecamatan) || a.nama.localeCompare(b.nama),
-    row: (d) => html`<td class="p-gutter-md">Desa ${d.nama}</td><td class="p-gutter-md">${d.kecamatan}</td><td class="p-gutter-md font-mono text-body-sm">${d.id}</td>`,
-    head: ['Nama Desa', 'Kecamatan', 'Kode BPS'],
+    coll: 'desa', href: '#/admin/desa', title: 'Desa & Kecamatan', noun: 'Tempat',
+    // Desa/kelurahan per kecamatan dulu, lalu instansi, perusahaan, dan tempat lain.
+    sort: (a, b) => (a.kecamatan && berKec(a) ? 0 : 1) - (b.kecamatan && berKec(b) ? 0 : 1)
+      || (a.kecamatan || '').localeCompare(b.kecamatan || '') || a.nama.localeCompare(b.nama),
+    row: (d) => html`<td class="p-gutter-md">${namaTempat(d)}</td><td class="p-gutter-md">${JENIS_TEMPAT[jenisTempat(d)]}</td>
+      <td class="p-gutter-md">${d.kecamatan || '–'}</td><td class="p-gutter-md font-mono text-body-sm">${d.id}</td>`,
+    head: ['Nama Tempat', 'Jenis', 'Kecamatan', 'Kode BPS'],
     form: (d) => html`
-      <label class="flex flex-col"><span class="field-label">Kode desa BPS (10 digit)</span>
-        <input class="field font-mono" name="id" required pattern="8109\\d{6}" value="${d?.id || '8109'}" ${d ? html`readonly` : ''}></label>
-      <label class="flex flex-col"><span class="field-label">Nama desa</span><input class="field" name="nama" required value="${d?.nama || ''}"></label>
-      <label class="flex flex-col"><span class="field-label">Kecamatan</span><input class="field" name="kecamatan" required value="${d?.kecamatan || ''}"></label>`,
+      <label class="flex flex-col"><span class="field-label">Jenis tempat</span>
+        <select class="field" name="jenis">${Object.entries(JENIS_TEMPAT).map(([k, v]) => html`<option value="${k}" ${k === jenisTempat(d || {}) ? html`selected` : ''}>${v}</option>`)}</select></label>
+      <label class="flex flex-col"><span class="field-label">Nama (tanpa kata "Desa"/"Kelurahan")</span><input class="field" name="nama" required value="${d?.nama || ''}"></label>
+      <label class="flex flex-col"><span class="field-label">Kecamatan (wajib untuk desa/kelurahan)</span><input class="field" name="kecamatan" value="${d?.kecamatan || ''}"></label>
+      <div class="flex flex-col"><span class="field-label">Kode BPS (10 digit)</span>
+        <div class="flex gap-gutter-sm"><input class="field font-mono" name="id" required pattern="8109\\d{6}" value="${d?.id || '8109'}" ${d ? html`readonly` : ''} aria-label="Kode BPS">
+          ${d ? '' : html`<button type="button" data-gen-kode class="btn-tonal shrink-0">${icon('refresh', 'text-[20px]')}Buat kode</button>`}</div>
+        <span class="mt-gutter-xs text-body-sm text-light-on-surface-variant">Desa: pakai kode resmi BPS bila ada. Instansi/perusahaan: tekan Buat kode.</span></div>`,
     read: (fd) => {
-      const id = fd.get('id').trim();
-      return { id, nama: titleCase(fd.get('nama')), kecamatan: titleCase(fd.get('kecamatan')), kodeKecamatan: id.slice(4, 7) };
+      const id = fd.get('id').trim(), jenis = fd.get('jenis');
+      return { id, jenis, nama: titleCase(fd.get('nama')), kecamatan: titleCase(fd.get('kecamatan')), kodeKecamatan: id.slice(4, 7) };
     },
     seed: () => SEED_DESA.map(toDesa),
   },
@@ -47,6 +55,7 @@ const KINDS = {
 };
 
 const byUrutan = (a, b) => (a.urutan ?? 0) - (b.urutan ?? 0);
+const berKec = (d) => ['desa', 'kelurahan'].includes(jenisTempat(d));
 
 export function renderMaster(el, kind) {
   el = viewRoot(el);
@@ -59,9 +68,9 @@ export function renderMaster(el, kind) {
     const shown = q ? list.filter((x) => JSON.stringify(x).toLowerCase().includes(q)) : list;
     const aktif = list.filter((x) => x.aktif !== false);
     const sub = kind === 'desa'
-      ? `Kabupaten Buru Selatan • ${new Set(aktif.map((d) => d.kecamatan)).size} kecamatan, ${aktif.length} desa aktif`
+      ? `Kabupaten Buru Selatan • ${new Set(aktif.filter(berKec).map((d) => d.kecamatan)).size} kecamatan, ${aktif.filter(berKec).length} desa/kelurahan, ${aktif.filter((d) => !berKec(d)).length} tempat lain aktif`
       : `${aktif.length} aktif dari ${list.length}`;
-    mount(el, adminPage(K.href, K.title, K.hint || 'Kelola daftar desa yang dipilih petugas di Tempat Tugas', html`
+    mount(el, adminPage(K.href, K.title, K.hint || 'Kelola desa, instansi, dan tempat lain yang dipilih petugas di Tempat Tugas', html`
       <section class="card overflow-hidden">
         <div class="flex flex-wrap items-center gap-gutter-sm border-b border-light-outline-variant p-gutter-lg">
           <div class="mr-auto"><h2 class="font-headline text-title-lg">${K.title}</h2><p class="text-body-sm text-light-on-surface-variant" data-sub>${items ? sub : 'Memuat…'}</p></div>
@@ -69,9 +78,9 @@ export function renderMaster(el, kind) {
           ${kind === 'desa' ? html`<button type="button" data-import class="btn-tonal">${icon('upload_file', 'text-[20px]')}Impor Daftar Desa</button>` : ''}
           <button type="button" data-add class="btn-primary">${icon('add', 'text-[20px]')}Tambah ${K.noun}</button>
         </div>
-        ${kind === 'desa' && list.length ? html`<div class="border-b border-light-outline-variant p-gutter-md"><input type="search" class="field" data-q value="${query}" placeholder="Cari desa atau kecamatan…" aria-label="Cari"></div>` : ''}
-        <div class="overflow-x-auto"><table class="w-full text-left font-body text-body-md">
-          <thead class="bg-light-surface-container-low font-label text-label-md"><tr>
+        ${kind === 'desa' && list.length ? html`<div class="border-b border-light-outline-variant p-gutter-md"><input type="search" class="field" data-q value="${query}" placeholder="Cari tempat atau kecamatan…" aria-label="Cari"></div>` : ''}
+        <div class="max-h-[70vh] overflow-auto"><table class="w-full text-left font-body text-body-md">
+          <thead class="sticky top-0 z-10 bg-light-surface-container-low font-label text-label-md"><tr>
             ${K.ordered ? html`<th class="w-10 p-gutter-md">No</th>` : ''}${K.head.map((h) => html`<th class="p-gutter-md">${h}</th>`)}
             <th class="p-gutter-md">Status</th><th class="p-gutter-md text-right">Aksi</th></tr></thead>
           <tbody>${shown.map((x, i) => html`<tr class="border-t border-light-outline-variant" data-id="${x.id}">
@@ -92,10 +101,19 @@ export function renderMaster(el, kind) {
   const fail = (e) => toast(`Gagal menyimpan: ${e.message}`, 'error');
 
   async function edit(x) {
-    const fd = await formDialog(x ? `Ubah ${K.noun}` : `Tambah ${K.noun}`, html`<div class="flex flex-col gap-gutter-md">${K.form(x)}</div>`);
+    const asked = formDialog(x ? `Ubah ${K.noun}` : `Tambah ${K.noun}`, html`<div class="flex flex-col gap-gutter-md">${K.form(x)}</div>`);
+    // Tombol "Buat kode" ada di dalam dialog (di luar el): kode unik dari jenis dan kecamatan yang sedang diisi.
+    const dlg = document.body.lastElementChild;
+    dlg.querySelector('[data-gen-kode]')?.addEventListener('click', () => {
+      const f = dlg.querySelector('form').elements;
+      const kode = generateKode(items, { kecamatan: f.namedItem('kecamatan').value, jenis: f.namedItem('jenis').value });
+      if (kode) f.namedItem('id').value = kode; else toast('Kode untuk kecamatan ini sudah habis.', 'error');
+    });
+    const fd = await asked;
     if (!fd) return;
     const data = K.read(fd);
     if (kind === 'desa' && !x && items.some((d) => d.id === data.id)) return toast(`Kode ${data.id} sudah ada.`, 'error');
+    if (kind === 'desa' && berKec(data) && !data.kecamatan) return toast('Kecamatan wajib diisi untuk desa/kelurahan.', 'error');
     saveMaster(K.coll, { ...(x ? { id: x.id } : {}), ...data, ...(x ? {} : { aktif: true, ...(K.ordered ? { urutan: nextUrutan() } : {}) }) }).catch(fail);
   }
 

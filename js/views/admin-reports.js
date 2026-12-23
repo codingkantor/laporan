@@ -32,8 +32,8 @@ export function renderAdminReports(el) {
           ${select('userId', [['', 'Semua Petugas'], ...users.map((u) => [u.id, u.fullName])])}
           <input type="search" class="field w-44 py-gutter-sm" data-f="survei" value="${filter.survei}" placeholder="Cari survei…" aria-label="Survei">
         </div>
-        <div class="overflow-x-auto"><table class="w-full min-w-[48rem] text-left font-body text-body-md">
-          <thead class="bg-light-surface-container-low font-label text-label-md"><tr>
+        <div class="max-h-[70vh] overflow-auto"><table class="w-full min-w-[48rem] text-left font-body text-body-md">
+          <thead class="sticky top-0 z-10 bg-light-surface-container-low font-label text-label-md"><tr>
             <th class="p-gutter-md">Petugas</th><th class="p-gutter-md">Survei & Nomor Surat</th><th class="p-gutter-md">Jenis</th>
             <th class="p-gutter-md">Tanggal Tugas</th><th class="p-gutter-md">Status</th><th class="p-gutter-md text-right">Aksi</th></tr></thead>
           <tbody>${shown.map((r) => html`<tr class="border-t border-light-outline-variant" data-report="${r.id}">

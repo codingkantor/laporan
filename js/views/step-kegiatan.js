@@ -1,8 +1,8 @@
 // Langkah 2: Kegiatan Harian, satu kartu per tanggal (blueprint §7.2 Langkah 2; mockup buat_laporan_kegiatan_harian).
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatHariTanggal } from '../lib/dates.js';
-import { nextDesa, retargetDayDesa, fillRowPlaceholders } from '../lib/report-model.js';
-import { fillPlaceholders, nextJamMulai, chainJam, shiftJam } from '../lib/text.js';
+import { nextDesa, retargetDayDesa, fillRowPlaceholders, tempatVars } from '../lib/report-model.js';
+import { fillPlaceholders, nextJamMulai, chainJam, shiftJam, namaTempat } from '../lib/text.js';
 
 const iconBtn = (attrs, ic, label, extra = '') => html`<button type="button" ${attrs} aria-label="${label}" title="${label}"
   class="rounded p-1.5 hover:bg-light-surface-container disabled:opacity-30 ${extra}">${icon(ic, 'text-[20px]')}</button>`;
@@ -36,10 +36,10 @@ function dayCard(day, i, tempat) {
         : html`<span class="font-label text-label-sm text-light-warning">Belum diisi</span>`}
     </header>
     <div class="flex flex-col gap-gutter-md p-gutter-lg">
-      <label class="flex flex-col"><span class="field-label">Desa hari ini (mengisi {desa})</span>
+      <label class="flex flex-col"><span class="field-label">Tempat tugas hari ini (mengisi {desa})</span>
         <select class="field" data-day-desa>
-          <option value="">— Tanpa desa —</option>
-          ${tempat.map((t) => html`<option value="${t.desaId}" ${t.desaId === day.desaId ? html`selected` : ''}>Desa ${t.desa} — Kec. ${t.kecamatan}</option>`)}
+          <option value="">— Tanpa tempat —</option>
+          ${tempat.map((t) => html`<option value="${t.desaId}" ${t.desaId === day.desaId ? html`selected` : ''}>${namaTempat(t)}${t.kecamatan ? ` — Kec. ${t.kecamatan}` : ''}</option>`)}
         </select></label>
       ${day.rows.map((row, j) => rowView(row, j, n))}
       <div class="grid grid-cols-2 gap-gutter-sm">
@@ -82,7 +82,7 @@ async function pickTemplates(ctx, i) {
   const d = r.tempatTugas.find((t) => t.desaId === r.days[i].desaId);
   // Placeholder tanpa nilai dibiarkan apa adanya, jadi petugas melihat bagian yang perlu diisi.
   const n = nextDesa(r, i);
-  const vars = { desa: d?.desa, kecamatan: d?.kecamatan, desaBerikut: n?.desa, kecamatanBerikut: n?.kecamatan, survei: r.namaSurvei || undefined };
+  const vars = tempatVars(d, n, r.namaSurvei);
   const filled = list.map((t) => ({ kegiatan: fillPlaceholders(t.kegiatan, vars), hasil: fillPlaceholders(t.hasil || '', vars) }));
   const fd = await formDialog('Pilih dari Template', html`<div class="flex max-h-[60vh] flex-col gap-gutter-sm overflow-y-auto">
     <p class="font-body text-body-sm text-light-on-surface-variant">Centang satu atau beberapa; teks tetap bisa diedit setelah ditambahkan.</p>
