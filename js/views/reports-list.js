@@ -8,6 +8,7 @@ import { watchMyReports, deleteReport } from '../services/data.js';
 import { callGateway } from '../services/gateway.js';
 import { allItems } from '../services/idb.js';
 import { purgeReport, pendingDeletesFor, getPdfBlob } from '../services/uploads.js';
+import { paginate } from '../lib/report-model.js';
 import { appPage } from './layout.js';
 import { copyToMine, sendToPetugas } from './report-share.js';
 
@@ -41,7 +42,7 @@ export function reportCard(r, pending, { full = false } = {}) {
     ${r.tempatTugas?.length ? html`<p class="font-body text-body-md">${formatTempatTugas(r.tempatTugas)}</p>` : ''}
     <p class="font-body text-body-sm text-light-on-surface-variant">${JENIS[r.jenis] || ''} • ${tanggal}</p>
     <div class="flex flex-wrap justify-end gap-gutter-sm border-t border-light-outline-variant pt-gutter-sm">
-      ${full ? html`<button type="button" data-act="hapus" class="btn-sm btn text-light-error hover:bg-light-error-container">${icon('delete', 'text-[18px]')}Hapus</button>` : ''}
+      ${full || draft ? html`<button type="button" data-act="hapus" class="btn-sm btn text-light-error hover:bg-light-error-container">${icon('delete', 'text-[18px]')}Hapus</button>` : ''}
       <button type="button" data-act="salin" class="btn-sm btn-tonal">${icon('playlist_add', 'text-[18px]')}Salin</button>
       <button type="button" data-act="kirim" class="btn-sm btn-tonal">${icon('person_add', 'text-[18px]')}Kirim</button>
       ${!draft || full ? html`<a href="#/laporan/${r.id}" class="btn-sm btn-tonal">${icon('visibility', 'text-[18px]')}Lihat</a>` : ''}
@@ -98,18 +99,41 @@ export function watchMine(cb) {
   return () => { stop(); window.removeEventListener('lj-queue', refresh); };
 }
 
+const PAGE_SIZES = [10, 25, 50, 75, 100];
+let pageNo = 1; // halaman terakhir dibuka, bertahan selama aplikasi terbuka (kembali dari editor tetap di halaman yang sama)
+
+function pager(pg, size) {
+  return html`<div class="flex flex-wrap items-center justify-between gap-gutter-sm font-body text-body-sm text-light-on-surface-variant">
+    <label class="flex items-center gap-gutter-xs">Tampilkan
+      <select class="field w-auto py-gutter-xs" data-size aria-label="Laporan per halaman">${PAGE_SIZES.map((n) => html`<option value="${n}" ${n === size ? html`selected` : ''}>${n}</option>`)}</select></label>
+    <span>${pg.from}–${pg.to} dari ${pg.total}</span>
+    <div class="flex gap-gutter-xs">
+      <button type="button" data-page="${pg.page - 1}" class="btn-sm btn-tonal" ${pg.page <= 1 ? html`disabled` : ''}>${icon('arrow_back', 'text-[18px]')}Sebelumnya</button>
+      <button type="button" data-page="${pg.page + 1}" class="btn-sm btn-tonal" ${pg.page >= pg.pages ? html`disabled` : ''}>Berikutnya${icon('arrow_forward', 'text-[18px]')}</button>
+    </div>
+  </div>`;
+}
+
 export function renderReportsList(el) {
-  let reports = [];
+  let reports = [], last = null;
   const draw = (list, pending) => {
     reports = list;
+    last = [list, pending];
+    const size = PAGE_SIZES.includes(Number(localStorage.getItem('lj-page-size'))) ? Number(localStorage.getItem('lj-page-size')) : 10;
+    const pg = paginate(list, size, pageNo);
+    pageNo = pg.page;
     mount(el, appPage('#/laporan', html`
       <div class="flex items-center justify-between gap-gutter-sm">
         <h1 class="font-headline text-headline-md">Laporan Saya</h1>
         <a href="#/laporan/baru" class="btn-sm btn-primary">${icon('add', 'text-[18px]')}Buat</a>
       </div>
-      ${list.length ? html`<div class="grid gap-gutter-md lg:grid-cols-2 xl:grid-cols-3" data-list>${list.map((r) => reportCard(r, pending.get(r.id), { full: true }))}</div>`
+      ${list.length ? html`<div class="grid gap-gutter-md lg:grid-cols-2 xl:grid-cols-3" data-list>${pg.items.map((r) => reportCard(r, pending.get(r.id), { full: true }))}</div>
+        ${pager(pg, size)}`
         : html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Belum ada laporan.</p>`}`));
-    bindCardActions(el.querySelector('main'), () => reports);
+    const main = el.querySelector('main');
+    bindCardActions(main, () => reports);
+    on(main, 'click', '[data-page]', (e, t) => { pageNo = Number(t.dataset.page); draw(...last); window.scrollTo(0, 0); });
+    on(main, 'change', '[data-size]', (e, t) => { localStorage.setItem('lj-page-size', t.value); pageNo = 1; draw(...last); });
   };
   mount(el, appPage('#/laporan', html`<p class="font-body text-body-md text-light-on-surface-variant">Memuat laporan…</p>`));
   return watchMine(draw);

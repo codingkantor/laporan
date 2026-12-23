@@ -18,7 +18,7 @@ const headerRight = () => html`<div class="flex shrink-0 items-center gap-1">${s
 
 export function appHeader({ title, subtitle, back, step } = {}, sidebar = false) {
   if (title) {
-    return html`<header class="sticky top-0 z-20 flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
+    return html`<header class="flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
       <div class="flex min-w-0 items-center gap-gutter-md">
         ${back ? html`<a href="${back}" class="-ml-1 rounded p-1 hover:bg-white/10" aria-label="Kembali">${icon('arrow_back')}</a>` : ''}
         <div class="flex min-w-0 flex-col"><span class="truncate font-headline text-title-lg">${title}</span>
@@ -27,7 +27,7 @@ export function appHeader({ title, subtitle, back, step } = {}, sidebar = false)
       ${step ? html`<span class="rounded-full bg-light-inverse-surface px-2.5 py-1 font-label text-label-sm">${step}</span>` : headerRight()}
     </header>`;
   }
-  return html`<header class="sticky top-0 z-20 flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
+  return html`<header class="flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
     <a href="#/" class="flex items-center gap-gutter-md ${sidebar ? 'lg:invisible' : ''}">${logo()}
       <div class="flex flex-col"><span class="font-headline text-title-md">Lapor Jejak</span>
         <span class="font-body text-body-sm text-light-primary-container">BPS Kab. Buru Selatan</span></div></a>
@@ -71,13 +71,13 @@ function sideNav(active) {
 }
 
 // Halaman petugas: di HP satu kolom selebar layar; di PC menu samping dan isi melebar (maks 72rem).
-// active === null: tanpa menu (onboarding, editor, lihat laporan).
+// active === null: tanpa menu (onboarding, editor, lihat laporan). headerOpts.below: ikut terkunci di bawah header.
 export function appPage(active, body, headerOpts) {
   const nav = active !== null;
   return html`<div class="min-h-screen bg-light-surface lg:flex">
     ${nav ? sideNav(active) : ''}
     <div class="mx-auto flex min-h-screen w-full min-w-0 max-w-md flex-1 flex-col pb-28 lg:max-w-none">
-      ${appHeader(headerOpts, nav)}
+      <div class="sticky top-0 z-20">${appHeader(headerOpts, nav)}${headerOpts?.below || ''}</div>
       <main class="flex w-full flex-1 flex-col gap-gutter-xl px-gutter-lg py-gutter-lg lg:mx-auto lg:max-w-6xl lg:px-gutter-xl">${body}</main>
     </div>
     ${nav ? bottomNav(active) : ''}

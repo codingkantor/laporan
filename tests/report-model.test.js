@@ -236,3 +236,19 @@ test('copyReport of a copy (sent payload, no days yet) keeps its template rows',
   assert.equal(c.userId, 'c');
   assert.equal(c.tanggalTtd, '2026-11-05');
 });
+
+test('byNewest: newest createdAt first; unsynced (null createdAt) on top', async () => {
+  const { byNewest } = await import('../js/lib/report-model.js');
+  const t = (s) => ({ seconds: s });
+  const list = [{ id: 'a', createdAt: t(100), updatedAt: t(900) }, { id: 'b', createdAt: null }, { id: 'c', createdAt: t(300), updatedAt: t(301) }];
+  assert.deepEqual(list.sort(byNewest).map((r) => r.id), ['b', 'c', 'a']);
+});
+
+test('paginate: slices pages, clamps the page, reports the range', async () => {
+  const { paginate } = await import('../js/lib/report-model.js');
+  const list = Array.from({ length: 37 }, (_, i) => i);
+  assert.deepEqual(paginate(list, 10, 1), { items: list.slice(0, 10), page: 1, pages: 4, from: 1, to: 10, total: 37 });
+  assert.deepEqual(paginate(list, 10, 4).items, [30, 31, 32, 33, 34, 35, 36]);
+  assert.equal(paginate(list, 10, 9).page, 4); // halaman terlalu besar (mis. setelah hapus) → halaman terakhir
+  assert.deepEqual(paginate([], 10, 1), { items: [], page: 1, pages: 1, from: 0, to: 0, total: 0 });
+});

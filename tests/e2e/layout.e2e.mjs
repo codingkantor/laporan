@@ -18,11 +18,16 @@ async function approved(viewport, name) {
 test('HP: menu bawah mengambang (berjarak dari tepi, membulat)', async () => {
   const page = await approved({ width: 400, height: 860 }, 'hp');
   const nav = page.locator('nav[aria-label="Navigasi utama"]:visible');
-  // Satu evaluate: halaman bisa digambar ulang di antara dua panggilan terpisah.
-  const { b, radius } = await nav.evaluate((n) => {
-    const r = n.getBoundingClientRect();
-    return { b: { x: r.x, y: r.y, width: r.width, height: r.height }, radius: parseFloat(getComputedStyle(n).borderTopLeftRadius) };
-  });
+  // Beranda digambar ulang beberapa kali setelah masuk (antrean, kiriman): ukur ulang sampai elemennya tampil.
+  let b, radius;
+  for (let i = 0; i < 20; i++) {
+    ({ b, radius } = await nav.evaluate((n) => {
+      const r = n.getBoundingClientRect();
+      return { b: { x: r.x, y: r.y, width: r.width, height: r.height }, radius: parseFloat(getComputedStyle(n).borderTopLeftRadius) };
+    }));
+    if (b.width) break;
+    await page.waitForTimeout(100);
+  }
   assert.ok(b.x >= 8 && b.x + b.width <= 392, `jarak kiri/kanan: ${JSON.stringify(b)}`);
   assert.ok(b.y + b.height <= 852, `jarak bawah: ${JSON.stringify(b)}`);
   assert.ok(radius >= b.height / 2 - 1, `membulat: ${radius}`);
@@ -86,4 +91,58 @@ test('Panel Admin: menu tetap terlihat saat daftar panjang digulir (PC dan HP)',
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const s = await page.locator('summary:visible').boundingBox();
   assert.ok(s && s.y >= 0 && s.y < 100, `HP: bilah menu admin ikut tergulir ${JSON.stringify(s)}`);
+});
+
+test('semua halaman: menu/tombol pindah halaman tetap terjangkau setelah digulir ke bawah', async () => {
+  const { page } = await newPage(env.browser, { viewport: { width: 1280, height: 800 } });
+  const uid = await signIn(page, 'semua@example.com', 'semua');
+  await ownerSet('config/admins', { uids: [uid] });
+  await ownerSet(`users/${uid}`, { fullName: 'Petugas Semua', signature: 'data:image/png;base64,AA', status: 'disetujui' });
+  await page.getByText('Halo, Petugas Semua').waitFor();
+  await page.getByRole('link', { name: 'Admin' }).filter({ visible: true }).waitFor();
+  await page.goto('http://127.0.0.1:5050/?emulator#/admin/desa');
+  const seed = page.getByRole('button', { name: 'Isi data awal' });
+  await Promise.race([seed.waitFor(), page.getByText('Desa Waeken').waitFor()]);
+  if (await seed.count()) await seed.click(); // tes sebelumnya di file ini mungkin sudah mengisi daftar desa
+  await page.getByText('Desa Waeken').waitFor();
+  for (let i = 0; i < 8; i++) {
+    await page.goto('http://127.0.0.1:5050/?emulator#/laporan/baru');
+    await page.waitForURL(/\/edit$/);
+  }
+  const editUrl = page.url();
+
+  const base = 'http://127.0.0.1:5050/?emulator';
+  const inView = async (loc) => {
+    const b = await loc.filter({ visible: true }).first().boundingBox();
+    return !!b && b.y >= 0 && b.y + b.height <= page.viewportSize().height;
+  };
+  const scrolled = async (hash) => {
+    await page.goto(`${base}${hash}`);
+    await page.waitForTimeout(700);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(250);
+  };
+  const petugas = ['#/', '#/laporan', '#/profil'];
+  const admin = ['#/admin', '#/admin/persetujuan', '#/admin/desa', '#/admin/template', '#/admin/kategori', '#/admin/admin'];
+  const bad = [];
+  for (const [name, vp] of [['PC', { width: 1280, height: 800 }], ['HP', { width: 400, height: 700 }]]) {
+    await page.setViewportSize(vp);
+    for (const h of petugas) {
+      await scrolled(h);
+      if (!await inView(page.locator('nav[aria-label="Navigasi utama"]'))) bad.push(`${name} ${h}: menu utama`);
+    }
+    for (const h of admin) {
+      await scrolled(h);
+      const menu = name === 'PC' ? page.getByRole('link', { name: 'Pantau Laporan' }) : page.locator('summary');
+      if (!await inView(menu)) bad.push(`${name} ${h}: menu admin`);
+    }
+    await page.goto(editUrl);
+    await page.waitForTimeout(700);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(250);
+    if (!await inView(page.getByRole('link', { name: 'Kembali' }))) bad.push(`${name} editor: tombol kembali`);
+    if (!await inView(page.locator('nav[aria-label="Langkah"]'))) bad.push(`${name} editor: tab langkah`);
+    if (!await inView(page.getByRole('button', { name: /Lanjut/ }))) bad.push(`${name} editor: tombol lanjut`);
+  }
+  assert.deepEqual(bad, []);
 });

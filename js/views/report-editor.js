@@ -11,7 +11,7 @@ import * as foto from './step-foto.js';
 import * as pratinjau from './step-pratinjau.js';
 
 // Langkah 3 dan 4 satu layar (mockup "3–4 / 4"): foto di atas, pratinjau PDF di bawah (di PC: kiri dan kanan).
-const sticky = 'lg:sticky lg:top-24 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto';
+const sticky = 'lg:sticky lg:top-32 lg:max-h-[calc(100vh-10rem)] lg:overflow-y-auto';
 const fotoPdf = {
   view: (ctx) => html`<div class="flex min-w-0 flex-col gap-gutter-xl">${foto.view(ctx)}</div><div class="min-w-0 ${sticky}">${pratinjau.view(ctx)}</div>`,
   bind: (root, ctx) => { foto.bind(root, ctx); pratinjau.bind(root, ctx); },
@@ -81,7 +81,7 @@ export function mountEditor(el, reportId) {
     }
     const s = STEPS[step];
     const subtitle = step === 1 ? `${report.days.length} hari otomatis terbentuk` : step >= 2 ? 'Grup kosong tidak ikut dicetak' : 'Tersimpan otomatis di perangkat';
-    const tabs = html`<nav aria-label="Langkah" class="-mx-gutter-lg -mt-gutter-lg grid grid-cols-4 gap-gutter-xs border-b border-light-outline-variant bg-light-surface-container-lowest px-gutter-lg pt-gutter-sm">
+    const tabs = html`<nav aria-label="Langkah" class="mx-auto grid max-w-md grid-cols-4 gap-gutter-xs border-b border-light-outline-variant bg-light-surface-container-lowest px-gutter-lg pt-gutter-sm lg:max-w-6xl">
       ${STEPS.map((t, i) => html`<button type="button" data-goto="${i}" ${i === step ? html`aria-current="step"` : ''} class="flex flex-col gap-gutter-xs pb-gutter-sm text-center">
         <span class="h-1 rounded-full ${i < step ? 'bg-light-success' : i === step ? 'bg-light-primary' : 'bg-light-outline-variant'}"></span>
         <span class="font-label text-label-md ${i === step ? 'text-light-primary' : i < step ? 'text-light-success' : 'text-light-on-surface-variant'}">${t.label}</span></button>`)}
@@ -95,8 +95,8 @@ export function mountEditor(el, reportId) {
     const side = step < 2 && wide.matches ? html`<aside class="flex min-w-0 flex-col gap-gutter-md ${sticky}">
       <h2 class="font-headline text-title-lg">Pratinjau Dokumen PDF A4</h2><div data-live-a4>${pratinjau.a4(report, state.profile)}</div></aside>` : '';
     const cols = step >= 2 ? body : html`<div class="flex min-w-0 flex-col gap-gutter-xl">${body}</div>${side}`;
-    mount(el, html`<div data-editor>${appPage(null, html`${tabs}<div data-step-body class="flex flex-col gap-gutter-xl lg:grid lg:grid-cols-2 lg:items-start">${cols}</div>${bar}`,
-      { title: s.title, subtitle, back: '#/', step: step >= 2 ? '3–4 / 4' : `${step + 1} / ${STEPS.length}` })}</div>`);
+    mount(el, html`<div data-editor>${appPage(null, html`<div data-step-body class="flex flex-col gap-gutter-xl lg:grid lg:grid-cols-2 lg:items-start">${cols}</div>${bar}`,
+      { title: s.title, subtitle, back: '#/', step: step >= 2 ? '3–4 / 4' : `${step + 1} / ${STEPS.length}`, below: tabs })}</div>`);
     const root = el.querySelector('[data-editor]');
     on(root, 'click', '[data-goto]', (e, t) => ctx.goto(Number(t.dataset.goto)));
     on(root, 'click', '[data-act=next]', () => ctx.goto(step + 1));

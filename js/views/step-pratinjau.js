@@ -57,7 +57,7 @@ export function view(ctx) {
   const pdfState = r.status === 'selesai'
     ? (r.pdfFileId ? html`<span class="chip-done">${icon('cloud_done', 'text-[14px]')}PDF tersimpan di Drive</span>` : html`<span class="chip-wait">${icon('cloud_upload', 'text-[14px]')}PDF menunggu diunggah</span>`)
     : html`<span class="chip-draft">Draft</span>`;
-  return html`<section id="pratinjau" class="flex scroll-mt-24 flex-col gap-gutter-md">
+  return html`<section id="pratinjau" class="flex scroll-mt-32 flex-col gap-gutter-md">
     <div class="flex items-center justify-between gap-gutter-sm"><h2 class="font-headline text-title-lg">Pratinjau Dokumen PDF A4</h2>${pdfState}</div>
     ${warnings.length ? html`<div class="rounded bg-light-warning-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-warning-container">
       <p class="flex items-center gap-gutter-xs font-label text-label-md">${icon('warning', 'text-[18px]')}Periksa sebelum membuat PDF</p>

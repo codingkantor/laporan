@@ -6,7 +6,7 @@ import {
   getDocs, onSnapshot, writeBatch, serverTimestamp, documentId, addDoc,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { db } from '../firebase.js';
-import { bulanOf } from '../lib/report-model.js';
+import { bulanOf, byNewest } from '../lib/report-model.js';
 
 const snapList = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 const logErr = (what) => (e) => console.error(`Gagal ${what}:`, e);
@@ -115,7 +115,8 @@ export async function getReport(id) {
 
 export function watchMyReports(uid, cb) {
   const q = query(collection(db, 'reports'), where('userId', '==', uid), orderBy('updatedAt', 'desc'));
-  return onSnapshot(q, (s) => cb(snapList(s)), logErr('membaca laporan saya'));
+  // Kueri tetap per updatedAt (indeks yang ada); tampilan diurutkan per waktu dibuat, terbaru di atas.
+  return onSnapshot(q, (s) => cb(snapList(s).sort(byNewest)), logErr('membaca laporan saya'));
 }
 
 export const deleteReport = (id) => deleteDoc(doc(db, 'reports', id));

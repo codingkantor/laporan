@@ -168,3 +168,15 @@ export function retargetDayDesa(r, i, newDesaId) {
   }
   r.days[i].desaId = newDesaId || null;
 }
+
+// Urutan kartu laporan: dibuat paling baru di atas. createdAt null = belum tersinkron (baru dibuat) → paling atas.
+export const byNewest = (a, b) => (b.createdAt?.seconds ?? Infinity) - (a.createdAt?.seconds ?? Infinity)
+  || (b.updatedAt?.seconds ?? 0) - (a.updatedAt?.seconds ?? 0);
+
+// Satu halaman daftar; halaman di luar jangkauan (mis. setelah menghapus) dijepit ke halaman terakhir.
+export function paginate(list, size, page) {
+  const total = list.length, pages = Math.max(1, Math.ceil(total / size));
+  const p = Math.min(Math.max(1, page), pages), start = (p - 1) * size;
+  const items = list.slice(start, start + size);
+  return { items, page: p, pages, from: total ? start + 1 : 0, to: start + items.length, total };
+}
