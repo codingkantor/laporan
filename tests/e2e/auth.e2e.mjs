@@ -55,3 +55,24 @@ test('approved petugas can sign out from Profil', async () => {
   await page.getByRole('button', { name: 'Keluar' }).click();
   await page.getByText('Masuk Petugas Lapangan').waitFor();
 });
+
+test('Keluar warns about unsent files; with nothing pending it wipes local copies', async () => {
+  const { page } = await newPage(env.browser);
+  const uid = await signIn(page, 'bersih@example.com', 'bersih');
+  await ownerSet(`users/${uid}`, { fullName: 'Petugas Bersih', signature: 'data:image/png;base64,AA', status: 'disetujui' });
+  await page.getByText('Halo, Petugas Bersih').waitFor();
+  const idb = (fn, arg) => page.evaluate(async ([f, a]) => { const m = await import('/js/services/idb.js'); return m[f](a); }, [fn, arg]);
+  await idb('putPhoto', { id: 'x1', reportId: 'r', blob: null, driveFileId: 'd1' });
+  await idb('enqueue', { id: 'photo:x2', kind: 'photo', reportId: 'r', ref: 'x2', uid });
+  await page.goto('http://127.0.0.1:5050/?emulator#/profil');
+  await page.getByRole('button', { name: 'Keluar' }).click();
+  await page.locator('dialog').getByText('Masih ada 1 file yang belum terkirim').waitFor();
+  await page.locator('dialog').getByRole('button', { name: 'Batal' }).click();
+  assert.equal(await page.getByRole('button', { name: 'Keluar' }).count(), 1, 'still signed in');
+
+  await idb('removeItem', 'photo:x2');
+  // Keluar memuat ulang halaman agar petugas berikutnya mulai bersih.
+  await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Keluar' }).click()]);
+  await page.getByText('Masuk Petugas Lapangan').waitFor();
+  assert.equal(await idb('getPhoto', 'x1'), undefined, 'local photos wiped');
+});

@@ -73,3 +73,16 @@ test('pendataan and transport photos start new pages; transport leaves the rest 
   // Sampai | Pendataan | Transport (sisa kosong) | Waewali | Tambahan Transport (sisa kosong) | Lain-lain
   assert.equal(await pages(r) - before, 6);
 });
+
+test('signature keeps its aspect ratio inside the 40x20 mm box', async () => {
+  const calls = [];
+  function Spy(...args) { const d = new jsPDF(...args); const add = d.addImage.bind(d); d.addImage = (...a) => { calls.push(a); return add(...a); }; return d; }
+  // 4x1 px: tanda tangan lebar → 40 x 10 mm, bukan 40 x 20.
+  const WIDE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAADklEQVR4nGNgYGD4j4wBG/UD/YCh7aAAAAAASUVORK5CYII=';
+  const r = newReport({ id: 'r9', userId: 'u', userName: 'A', today: '2026-09-16' });
+  generatePdf(r, { fullName: 'A', signature: WIDE }, new Map(), { jsPDF: Spy, autoTable });
+  const sig = calls.find((c) => c[0] === WIDE);
+  assert.ok(sig, 'signature drawn');
+  assert.equal(Math.round(sig[4]), 40);
+  assert.equal(Math.round(sig[5]), 10);
+});

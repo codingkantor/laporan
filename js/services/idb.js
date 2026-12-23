@@ -45,3 +45,6 @@ export const removeItem = (id) => run('queue', 'readwrite', (s) => s.delete(id))
 export const putResult = (r) => run('results', 'readwrite', (s) => s.put(r));
 export const getResult = (id) => run('results', 'readonly', (s) => s.get(id));
 export const deleteResult = (id) => run('results', 'readwrite', (s) => s.delete(id));
+
+// Semua data lokal (dipakai saat keluar dari perangkat bersama).
+export const clearAll = () => Promise.all(['photos', 'queue', 'results'].map((st) => run(st, 'readwrite', (s) => s.clear())));

@@ -4,6 +4,7 @@ export const state = {
   user: null,          // Firebase User
   profile: undefined,  // undefined = belum termuat, null = belum ada
   adminUids: [],
+  adminsLoaded: false, // daftar admin sudah terbaca untuk pengguna ini
   online: navigator.onLine,
   pendingUploads: 0,   // jumlah item antrean (foto/PDF) yang belum terkirim
 };

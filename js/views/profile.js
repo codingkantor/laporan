@@ -1,11 +1,12 @@
 // Onboarding & Profil: nama lengkap + tanda tangan (mockup profil_tanda_tangan).
 import SignaturePad from '../vendor/signature_pad.mjs';
-import { signOut } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import { auth } from '../firebase.js';
+import { logout } from '../services/session.js';
 import { html, icon, mount, on, toast } from '../ui.js';
 import { state, isAdmin } from '../state.js';
 import { saveProfile } from '../services/data.js';
 import { appPage, viewRoot } from './layout.js';
+import { fitBox } from '../lib/pdf-layout.js';
 
 const STATUS = {
   disetujui: html`<span class="chip-done">${icon('verified_user', 'text-[14px]')}Disetujui</span>`,
@@ -65,6 +66,18 @@ export function renderProfile(el, { onboarding = false } = {}) {
   const pad = new SignaturePad(canvas, { penColor: '#173B67', minWidth: 1, maxWidth: 2.5 });
   const hint = el.querySelector('[data-hint]');
   let changed = false;
+  const saved = new Image();
+  if (p?.signature) saved.src = p.signature;
+  // Tanda tangan tersimpan digambar di tengah, perbandingan sisi dijaga, tidak lebih besar dari aslinya.
+  const drawSaved = () => {
+    if (changed || pad.toData().length) return;
+    const W = canvas.offsetWidth, H = canvas.offsetHeight, ratio = Math.max(window.devicePixelRatio || 1, 1);
+    const nw = saved.naturalWidth, nh = saved.naturalHeight;
+    const box = fitBox(nw, nh, W * 0.9, H * 0.8);
+    const k = nw ? Math.min(1, nw / ratio / box.w) : 1;
+    const w = box.w * k, h = box.h * k;
+    pad.fromDataURL(p.signature, { width: w, height: h, xOffset: (W - w) / 2, yOffset: (H - h) / 2 });
+  };
   const fit = () => {
     const ratio = Math.max(window.devicePixelRatio || 1, 1);
     const data = pad.toData();
@@ -72,7 +85,7 @@ export function renderProfile(el, { onboarding = false } = {}) {
     canvas.getContext('2d').scale(ratio, ratio);
     pad.clear();
     if (data.length) pad.fromData(data);
-    else if (p?.signature && !changed) pad.fromDataURL(p.signature, { width: canvas.offsetWidth, height: canvas.offsetHeight * 0.7, xOffset: 0, yOffset: 8 });
+    else if (p?.signature && !changed) { if (saved.complete) drawSaved(); else saved.onload = drawSaved; }
   };
   fit();
   window.addEventListener('resize', fit);
@@ -80,7 +93,7 @@ export function renderProfile(el, { onboarding = false } = {}) {
   if (p?.signature) hint.hidden = true;
 
   on(el, 'click', '[data-act=clear]', () => { pad.clear(); changed = true; hint.hidden = false; });
-  on(el, 'click', '[data-act=logout]', () => signOut(auth));
+  on(el, 'click', '[data-act=logout]', () => logout());
   el.querySelector('[data-form]').addEventListener('submit', (e) => {
     e.preventDefault();
     const fullName = new FormData(e.target).get('fullName').trim();

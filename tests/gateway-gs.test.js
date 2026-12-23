@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import require_crypto from 'node:crypto';
 
 const CODE = readFileSync('apps-script/Code.gs', 'utf8');
 
@@ -43,12 +44,15 @@ const toV = (v) => Array.isArray(v) ? { arrayValue: { values: v.map(toV) } }
 
 function makeEnv({ users = {}, reports = {}, admins = [], tokens = {} } = {}) {
   const drive = makeDrive();
+  const fetches = [];
+  const cache = new Map();
   const response = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
   const ctx = {
     console,
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ FIREBASE_API_KEY: 'k', FIREBASE_PROJECT_ID: 'p', ROOT_FOLDER_ID: drive.root.id })[k] }) },
     UrlFetchApp: {
       fetch: (url, opts) => {
+        fetches.push(url);
         if (url.includes('accounts:lookup')) {
           const uid = tokens[JSON.parse(opts.payload).idToken];
           return uid ? response(200, { users: [{ localId: uid }] }) : response(400, { error: { message: 'INVALID_ID_TOKEN' } });
@@ -59,7 +63,7 @@ function makeEnv({ users = {}, reports = {}, admins = [], tokens = {} } = {}) {
         const src = col === 'users' ? users : col === 'reports' ? reports : { admins: { uids: admins } };
         const d = src[id];
         if (!d) return response(404, {});
-        if (col === 'reports' && d.userId !== caller && !admins.includes(caller)) return response(403, {});
+        if (col === 'reports' && d.userId !== caller && !admins.includes(caller) && users[caller]?.status !== 'disetujui') return response(403, {});
         return response(200, fsDoc(d));
       },
     },
@@ -68,10 +72,13 @@ function makeEnv({ users = {}, reports = {}, admins = [], tokens = {} } = {}) {
       getFileById: (id) => { const f = drive.files.get(id); if (!f) throw new Error('not found'); return f; },
     },
     Utilities: {
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
       base64Decode: (s) => [...Buffer.from(s, 'base64')],
       base64Encode: (b) => Buffer.from(b).toString('base64'),
       newBlob: (bytes, mime, name) => ({ bytes, mime, name, getBytes: () => bytes }),
+      computeDigest: (alg, s) => [...require_crypto.createHash('sha256').update(s).digest()].map((b) => (b > 127 ? b - 256 : b)),
     },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => { assert.ok(k.length <= 250); cache.set(k, v); } }) },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType: () => ({ body: s }) }) },
     Drive: { Files: { create: () => ({ id: 'ocrdoc' }), remove: () => {}, update: (meta, id, blob) => { const f = drive.files.get(id); f.bytes = blob.bytes; } } },
@@ -80,7 +87,7 @@ function makeEnv({ users = {}, reports = {}, admins = [], tokens = {} } = {}) {
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
   const call = (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).body);
-  return { call, drive };
+  return { call, drive, fetches };
 }
 
 const B64 = Buffer.from('jpegbytes').toString('base64');
@@ -151,7 +158,7 @@ test('uploadPdf creates in PDF/<tahun>/<bulan> then overwrites same file', () =>
   base.reports.r1.pdfFileId = null;
 });
 
-test('getFile only for files referenced by the report; admin may read', () => {
+test('getFile only for files referenced by the report; admin and approved petugas may read', () => {
   const env = makeEnv(base);
   const up = env.call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64 });
   assert.equal(env.call({ action: 'getFile', idToken: 't1', reportId: 'r1', driveFileId: up.driveFileId }).code, 'FORBIDDEN');
@@ -159,7 +166,8 @@ test('getFile only for files referenced by the report; admin may read', () => {
   const got = env.call({ action: 'getFile', idToken: 't1', reportId: 'r1', driveFileId: up.driveFileId });
   assert.equal(got.base64, B64);
   assert.equal(env.call({ action: 'getFile', idToken: 'ta', reportId: 'r1', driveFileId: up.driveFileId }).base64, B64);
-  assert.equal(env.call({ action: 'getFile', idToken: 't3', reportId: 'r1', driveFileId: up.driveFileId }).code, 'FORBIDDEN');
+  // Petugas disetujui lain boleh membaca (laporan bisa disalin, P5); menulis tetap hanya pemilik.
+  assert.equal(env.call({ action: 'getFile', idToken: 't3', reportId: 'r1', driveFileId: up.driveFileId }).base64, B64);
   delete base.reports.r1.driveFiles;
 });
 
@@ -187,4 +195,14 @@ test('file IDs written into a report cannot reach Drive files outside that repor
   const up = call({ action: 'uploadPdf', idToken: 't1', reportId: 'r1', fileName: 'x.pdf', tanggalMulai: '2026-09-07', driveFileId: secret.id, base64: B64 });
   assert.notEqual(up.driveFileId, secret.id);
   assert.deepEqual([secret.bytes, secret.parentF.name], [[1, 2, 3], 'Keuangan']);
+});
+
+test('identity and approval are cached per token: a second request only reads the report', () => {
+  const { call, fetches } = makeEnv(base);
+  call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64 });
+  const first = fetches.length;
+  call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p2', base64: B64 });
+  assert.ok(first >= 3, `first request: ${first}`);
+  assert.equal(fetches.length - first, 1, 'second request: only reports/r1');
+  assert.equal(call({ action: 'ocr', idToken: 't2', base64: B64 }).code, 'NOT_APPROVED', 'pending user still rejected');
 });

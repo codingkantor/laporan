@@ -93,7 +93,8 @@ Bila `Code.gs` diubah kemudian: **Deploy → Manage deployments → Edit → Ver
 **Setiap memperbarui aplikasi (deploy):** naikkan nomor versi di tiga tempat dengan nilai yang sama,
 lalu commit dan push: `js/version.js` (`APP_VERSION`), `version.json`, dan `sw.js` (`CACHE_VERSION`).
 Petugas yang menekan tombol sinkron (panah melingkar) akan ditawari **Muat Ulang** ke versi baru.
-`npm test` gagal bila ketiganya tidak sama.
+`npm test` gagal bila ketiganya tidak sama. Bila `apps-script/Code.gs` ikut berubah, tempel ulang isinya di
+editor Apps Script lalu **Deploy → Manage deployments → Edit → Version: New version → Deploy** (URL tetap sama).
 
 ### 4. Admin pertama dan data awal
 

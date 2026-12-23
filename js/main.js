@@ -49,10 +49,10 @@ onAuthStateChanged(auth, (user) => {
   stopProfile?.(); stopAdmins?.();
   stopProfile = stopAdmins = null;
   petugasName = null;
-  if (!user) { setState({ ready: true, user: null, profile: undefined, adminUids: [] }); return; }
-  setState({ ready: true, user, profile: undefined });
+  if (!user) { setState({ ready: true, user: null, profile: undefined, adminUids: [], adminsLoaded: false }); return; }
+  setState({ ready: true, user, profile: undefined, adminsLoaded: false });
   if (!queueStarted) { queueStarted = true; startQueue(); }
-  stopAdmins = watchAdmins((adminUids) => setState({ adminUids }));
+  stopAdmins = watchAdmins((adminUids) => setState({ adminUids, adminsLoaded: true }));
   stopProfile = watchProfile(user.uid, (profile) => {
     setState({ profile });
     // Nama di daftar "Kirim ke Petugas" mengikuti profil (juga mengisi daftar untuk petugas lama).
@@ -96,6 +96,9 @@ if (USE_EMULATORS) {
 }
 
 start();
+
+// Minta browser tidak menghapus data situs (foto dan antrean yang belum terkirim) saat memori penuh.
+navigator.storage?.persist?.().catch(() => {});
 
 // Aplikasi bisa dibuka tanpa sinyal setelah kunjungan pertama.
 if ('serviceWorker' in navigator) {
