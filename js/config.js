@@ -3,10 +3,10 @@
 export const FIREBASE_VERSION = '13.5.1';
 
 export const firebaseConfig = {
-  apiKey: 'ISI_API_KEY',
-  authDomain: 'ISI_PROJECT_ID.firebaseapp.com',
-  projectId: 'ISI_PROJECT_ID',
-  appId: 'ISI_APP_ID',
+  apiKey: 'AIzaSyAOu67BYG8nUMS3kRw6KXjmugcisgV9yq8',
+  authDomain: 'laporan-bps8109.firebaseapp.com',
+  projectId: 'laporan-bps8109',
+  appId: '1:946692239761:web:7d90861914c81f59f52a30',
 };
 
 // URL Web App Apps Script (Deploy → Web app → URL yang berakhiran /exec).
