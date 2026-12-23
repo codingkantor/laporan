@@ -2,16 +2,17 @@
 import { html, icon, mount, on, toast, confirmDialog, downloadBlob } from '../ui.js';
 import { state } from '../state.js';
 import { formatTanggalTugas } from '../lib/dates.js';
-import { formatTempatTugas } from '../lib/text.js';
+import { formatTempatTugas, judulLaporan } from '../lib/text.js';
 import { pdfFileName } from '../lib/filename.js';
 import { watchMyReports, deleteReport } from '../services/data.js';
 import { callGateway } from '../services/gateway.js';
 import { allItems } from '../services/idb.js';
 import { purgeReport, pendingDeletesFor, getPdfBlob } from '../services/uploads.js';
 import { appPage } from './layout.js';
+import { copyToMine, sendToPetugas } from './report-share.js';
 
 export const JENIS = { translok: 'Translok', perjadin: 'Perjalanan Dinas' };
-export const reportTitle = (r) => r.namaSurvei || r.kegiatan || 'Laporan tanpa judul';
+export const reportTitle = judulLaporan;
 
 // Jumlah item antrean foto/PDF per laporan, untuk ikon sinkron.
 export async function pendingByReport() {
@@ -32,15 +33,18 @@ export function reportCard(r, pending, { full = false } = {}) {
   const tanggal = r.tanggalMulai ? formatTanggalTugas(r.tanggalMulai, r.tanggalSelesai || r.tanggalMulai) : 'Tanggal belum diisi';
   const draft = r.status !== 'selesai';
   return html`<article class="card flex flex-col gap-gutter-sm p-gutter-lg" data-report="${r.id}">
-    ${statusChips(r, pending)}
+    <div class="flex items-start justify-between gap-gutter-sm">${statusChips(r, pending)}
+      ${r.status === 'selesai' ? html`<button type="button" data-act="pdf" aria-label="Unduh PDF" title="Unduh PDF"
+        class="-mr-1 -mt-1 shrink-0 rounded-full p-1.5 text-light-primary hover:bg-light-surface-container">${icon('download', 'text-[22px]')}</button>` : ''}</div>
     <h3 class="font-headline text-title-md">${reportTitle(r)}</h3>
     ${r.nomorSurat ? html`<p class="font-mono text-body-sm text-light-on-surface-variant">${r.nomorSurat}</p>` : ''}
     ${r.tempatTugas?.length ? html`<p class="font-body text-body-md">${formatTempatTugas(r.tempatTugas)}</p>` : ''}
     <p class="font-body text-body-sm text-light-on-surface-variant">${JENIS[r.jenis] || ''} • ${tanggal}</p>
     <div class="flex flex-wrap justify-end gap-gutter-sm border-t border-light-outline-variant pt-gutter-sm">
       ${full ? html`<button type="button" data-act="hapus" class="btn-sm btn text-light-error hover:bg-light-error-container">${icon('delete', 'text-[18px]')}Hapus</button>` : ''}
+      <button type="button" data-act="salin" class="btn-sm btn-tonal">${icon('playlist_add', 'text-[18px]')}Salin</button>
+      <button type="button" data-act="kirim" class="btn-sm btn-tonal">${icon('person_add', 'text-[18px]')}Kirim</button>
       ${!draft || full ? html`<a href="#/laporan/${r.id}" class="btn-sm btn-tonal">${icon('visibility', 'text-[18px]')}Lihat</a>` : ''}
-      ${r.status === 'selesai' ? html`<button type="button" data-act="pdf" class="btn-sm btn-tonal">${icon('download', 'text-[18px]')}PDF</button>` : ''}
       <a href="#/laporan/${r.id}/edit" class="btn-sm ${draft ? 'btn-primary' : 'btn-outline'}">${icon('edit', 'text-[18px]')}${draft ? 'Lanjutkan' : 'Edit'}</a>
     </div>
   </article>`;
@@ -79,6 +83,8 @@ export function bindCardActions(root, getReports) {
   const find = (t) => getReports().find((r) => r.id === t.closest('[data-report]').dataset.report);
   on(root, 'click', '[data-act=pdf]', (e, t) => { const r = find(t); if (r) downloadReportPdf(r); });
   on(root, 'click', '[data-act=hapus]', (e, t) => { const r = find(t); if (r) removeReport(r); });
+  on(root, 'click', '[data-act=salin]', (e, t) => { const r = find(t); if (r) copyToMine(r); });
+  on(root, 'click', '[data-act=kirim]', (e, t) => { const r = find(t); if (r) sendToPetugas(r); });
 }
 
 // Daftar laporan milik petugas, diperbarui langsung dari Firestore dan antrean upload.

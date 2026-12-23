@@ -32,6 +32,7 @@ test('sync button: newer version.json offers a reload; "Nanti" keeps the page', 
 
 test('admin header has the sync button too', async () => {
   await ownerSet('config/admins', { uids: [uid] });
+  await page.getByRole('link', { name: 'Admin' }).waitFor(); // status admin sudah terbaca
   await page.goto('http://127.0.0.1:5050/?emulator#/admin');
   await page.locator('h1', { hasText: 'Pantau Laporan' }).waitFor();
   await page.locator('[data-sync]:visible').click();

@@ -64,3 +64,12 @@ export function extractNamaSurvei(kegiatan) {
     .replace(/\s*tahun\s+\d{4}\s*$/i, '')
     .trim();
 }
+
+// Judul laporan di kartu dan daftar: nama survei + "Tahun YYYY" (dari kegiatan, atau tahun tanggal tugas).
+export function judulLaporan(r) {
+  const base = (r.namaSurvei || r.kegiatan || '').trim();
+  if (!base) return 'Laporan tanpa judul';
+  if (/\btahun\s+\d{4}\s*$/i.test(base)) return base;
+  const tahun = (r.kegiatan || '').match(/\btahun\s+(\d{4})/i)?.[1] || (r.tanggalMulai || '').slice(0, 4);
+  return tahun ? `${base} Tahun ${tahun}` : base;
+}

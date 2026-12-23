@@ -74,3 +74,25 @@ test('hapus: tanpa file Drive langsung terhapus; dengan file Drive → Trash dul
   const del = calls.find((c) => c.action === 'deleteFiles');
   assert.deepEqual([del.reportId, [...del.driveFileIds].sort()], ['r2', ['drive-p1', 'drive-pdf-2']]);
 });
+
+test('kartu: judul bertahun, unduh PDF di pojok kanan atas, Salin dan Kirim di baris bawah', async () => {
+  await page.goto('http://127.0.0.1:5050/?emulator#/laporan');
+  const card = page.locator('[data-report="r1"]');
+  await card.getByRole('heading', { name: 'Laporan Satu Tahun 2026' }).waitFor();
+  await ownerSet('reports/r4', base(await page.evaluate(() => import('/js/firebase.js').then((m) => m.auth.currentUser.uid)),
+    { namaSurvei: 'Laporan Empat', status: 'selesai', pdfFileId: 'drive-pdf-4', updatedAt: new Date() }));
+  const done = page.locator('[data-report="r4"]');
+  await done.waitFor();
+  const top = await done.locator('.chip-done').first().boundingBox();
+  const pdf = await done.getByRole('button', { name: 'Unduh PDF' }).boundingBox();
+  assert.ok(Math.abs(pdf.y - top.y) < 20, 'PDF sejajar chip status');
+  assert.ok(pdf.x > top.x + 200, 'PDF di kanan');
+
+  await card.getByRole('button', { name: 'Kirim' }).click();
+  await page.getByText('Belum ada petugas lain yang terdaftar.').waitFor();
+
+  await card.getByRole('button', { name: 'Salin' }).click();
+  await page.getByText('Isi Otomatis dari Surat Tugas').waitFor();
+  assert.equal(await page.locator('[data-field=kegiatan]').inputValue(), 'Melakukan Pendataan KSA Tahun 2026');
+  assert.equal(await page.locator('[data-field=nomorSurat]').inputValue(), '');
+});
