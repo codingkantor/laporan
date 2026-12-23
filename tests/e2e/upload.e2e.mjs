@@ -64,4 +64,11 @@ test('a permanent upload error shows on the report card instead of "Mengunggah" 
   await page.evaluate(async () => (await import('/js/services/uploads.js')).runQueue());
   await page.goto('http://127.0.0.1:5050/?emulator#/laporan');
   await page.locator('[data-report="r2"]').getByText('Gagal unggah: Bukan pemilik laporan').waitFor();
+  // Jumlah file yang belum terunggah tampil kecil di header, bukan kotak kuning di Beranda.
+  await page.goto('http://127.0.0.1:5050/?emulator#/');
+  await page.getByText('Halo, Melsi').waitFor();
+  const chip = page.locator('[data-net]:visible');
+  assert.equal(await chip.getAttribute('title'), '1 file belum terunggah ke Drive');
+  assert.match(await chip.textContent(), /1/);
+  assert.equal(await page.getByText('file menunggu').count(), 0);
 });

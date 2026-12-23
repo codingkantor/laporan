@@ -119,10 +119,10 @@ export async function getReportLocal(id) {
   return s?.exists() ? { id: s.id, ...s.data() } : getReport(id);
 }
 
-export function watchMyReports(uid, cb) {
+export function watchMyReports(uid, cb, onErr) {
   const q = query(collection(db, 'reports'), where('userId', '==', uid), orderBy('updatedAt', 'desc'));
   // Kueri tetap per updatedAt (indeks yang ada); tampilan diurutkan per waktu dibuat, terbaru di atas.
-  return onSnapshot(q, (s) => cb(snapList(s).sort(byNewest)), logErr('membaca laporan saya'));
+  return onSnapshot(q, (s) => cb(snapList(s).sort(byNewest)), (e) => { logErr('membaca laporan saya')(e); onErr?.(e); });
 }
 
 export const deleteReport = (id) => deleteDoc(doc(db, 'reports', id));

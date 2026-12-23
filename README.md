@@ -175,5 +175,6 @@ Versi Firebase JS SDK dipin di `js/config.js` (`FIREBASE_VERSION`), di semua imp
 | `auth/unauthorized-domain` | Tambahkan domain GitHub Pages di Authorized domains (langkah 3.5). |
 | "URL Apps Script belum diisi" | Isi `GATEWAY_URL` di `js/config.js` (langkah 2.7). |
 | Foto lama berstatus *Antre* | Perangkat belum online, atau laporan belum tersinkron; antrean mencoba ulang otomatis. Biarkan aplikasi terbuka: unggahan berhenti bila aplikasi ditutup atau layar mati. |
+| Beranda/Laporan Saya: "Daftar laporan belum termuat" | Firestore belum menjawab dalam 8 detik (sinyal lemah, atau penyimpanan HP macet setelah kamera dipakai). Tekan **Muat ulang**; foto di antrean tetap aman. |
 | Kartu laporan "Gagal unggah: …" | Apps Script menolak file (mis. akun belum disetujui). Perbaiki penyebabnya; antrean mencoba lagi tiap 10 menit. |
 | Pantau Laporan "Gagal memuat" dengan tautan indeks | Jalankan ulang `firebase deploy --only firestore:indexes`, atau buka tautan itu untuk membuat indeks. |

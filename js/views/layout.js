@@ -4,11 +4,14 @@ import { state, isAdmin } from '../state.js';
 
 export const logo = (size = 'w-9 h-9') => html`<img src="icons/icon-192.png" alt="" class="${size} shrink-0 rounded bg-white">`;
 
+// Status sinyal; selama ada foto/PDF belum terunggah, labelnya diganti ikon awan + jumlah file.
 export function netChip() {
-  const off = !state.online;
-  return html`<div class="inline-flex items-center gap-1.5 rounded-full bg-light-inverse-surface px-2.5 py-1 text-light-inverse-on-surface" role="status" data-net>
+  const off = !state.online, n = state.pendingUploads;
+  return html`<div class="inline-flex items-center gap-1.5 rounded-full bg-light-inverse-surface px-2.5 py-1 text-light-inverse-on-surface" role="status" data-net
+    ${n ? html`title="${n} file belum terunggah ke Drive" aria-label="${off ? 'Offline' : 'Online'}, ${n} file belum terunggah ke Drive"` : ''}>
     <span class="inline-block h-2 w-2 rounded-full ${off ? 'bg-light-warning-container' : 'bg-light-success'}"></span>
-    <span class="font-label text-label-sm">${off ? 'Offline' : 'Siap Offline'}</span></div>`;
+    ${n ? html`${icon('cloud_upload', 'text-[16px]')}<span class="font-label text-label-sm">${n}</span>`
+      : html`<span class="font-label text-label-sm">${off ? 'Offline' : 'Siap Offline'}</span>`}</div>`;
 }
 
 // Tombol sinkron (panah melingkar): kirim data tertunda dan cek versi baru (js/services/sync.js, dipasang di main.js).

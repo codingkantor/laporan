@@ -29,6 +29,20 @@ test('compressImage: 4000x3000 photo → max 1280px JPEG, portrait kept', async 
   assert.equal(r.err, 'File bukan foto');
 });
 
+test('compressImage: foto penuh detail tetap ≤ 200 KB', async () => {
+  const { page } = await newPage(env.browser);
+  await page.getByText('Masuk Petugas Lapangan').waitFor();
+  const r = await page.evaluate(async () => {
+    const { compressImage } = await import('/js/services/images.js');
+    const c = new OffscreenCanvas(4000, 3000), g = c.getContext('2d');
+    for (let k = 0; k < 40000; k++) { g.fillStyle = `hsl(${k * 37 % 360},${40 + k % 50}%,${30 + k % 40}%)`; g.fillRect(Math.random() * 4000, Math.random() * 3000, 6 + k % 30, 6 + k % 25); }
+    const out = await compressImage(new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })], 'f.jpg', { type: 'image/jpeg' }));
+    return [out.blob.size, out.width, out.height];
+  });
+  assert.ok(r[0] <= 200 * 1024, `ukuran ${Math.round(r[0] / 1024)} KB`);
+  assert.ok(r[1] <= 1280 && r[1] / r[2] === 4 / 3, `ukuran gambar ${r[1]}x${r[2]}`);
+});
+
 test('queue items survive page reload', async () => {
   const { page } = await newPage(env.browser);
   await page.getByText('Masuk Petugas Lapangan').waitFor();

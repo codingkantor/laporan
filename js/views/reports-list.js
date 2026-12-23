@@ -105,14 +105,32 @@ export function bindCardActions(root, getReports) {
 }
 
 // Daftar laporan milik petugas, diperbarui langsung dari Firestore dan antrean upload.
+// cb(reports, pending, problem): reports null = belum termuat; halaman digambar langsung tanpa menunggunya.
+// problem: pesan galat, atau 'lambat' bila 8 detik belum ada jawaban (sinyal buruk / penyimpanan HP macet).
 export function watchMine(cb) {
-  let reports = null, pending = new Map();
-  const emit = () => reports && cb(reports, pending);
+  let reports = null, pending = new Map(), problem = null;
+  const emit = () => cb(reports, pending, problem);
   const refresh = async () => { pending = await pendingByReport(); emit(); };
-  const stop = watchMyReports(state.user.uid, (list) => { reports = list; emit(); });
+  const stop = watchMyReports(state.user.uid, (list) => { reports = list; problem = null; emit(); },
+    (e) => { problem = e.message || String(e); emit(); });
+  const slow = setTimeout(() => { if (!reports && !problem) { problem = 'lambat'; emit(); } }, 8000);
   window.addEventListener('lj-queue', refresh);
+  emit();
   refresh();
-  return () => { stop(); window.removeEventListener('lj-queue', refresh); };
+  return () => { stop(); clearTimeout(slow); window.removeEventListener('lj-queue', refresh); };
+}
+
+// Pengganti daftar selama belum termuat: kerangka kartu, lalu pesan + tombol Muat ulang bila macet.
+export function listPlaceholder(problem) {
+  if (!problem) return html`<div class="grid gap-gutter-md lg:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Memuat laporan">
+    ${[1, 2].map(() => html`<div class="card h-36 animate-pulse bg-light-surface-container"></div>`)}</div>`;
+  return html`<div class="card flex flex-col items-start gap-gutter-sm p-gutter-lg" role="alert">
+    <p class="flex items-center gap-gutter-xs font-label text-label-lg">${icon('warning', 'text-[20px] text-light-warning')}Daftar laporan belum termuat</p>
+    <p class="font-body text-body-sm text-light-on-surface-variant">${problem === 'lambat'
+      ? 'Sinyal lemah atau penyimpanan HP sedang sibuk. Foto tetap aman dan terus diunggah.'
+      : `Terjadi galat: ${problem}`} Bila tidak muncul juga, muat ulang aplikasi.</p>
+    <button type="button" data-reload class="btn-sm btn-tonal">${icon('refresh', 'text-[18px]')}Muat ulang</button>
+  </div>`;
 }
 
 const PAGE_SIZES = [10, 25, 50, 75, 100];
@@ -130,19 +148,25 @@ function pager(pg, size) {
   </div>`;
 }
 
+const listHeader = () => html`<div class="flex items-center justify-between gap-gutter-sm">
+  <h1 class="font-headline text-headline-md">Laporan Saya</h1>
+  <a href="#/laporan/baru" class="btn-sm btn-primary">${icon('add', 'text-[18px]')}Buat</a>
+</div>`;
+
 export function renderReportsList(el) {
   let reports = [], last = null;
-  const draw = (list, pending) => {
+  const draw = (list, pending, problem) => {
+    last = [list, pending, problem];
+    if (!list) {
+      mount(el, appPage('#/laporan', html`${listHeader()}${listPlaceholder(problem)}`));
+      on(el.querySelector('main'), 'click', '[data-reload]', () => location.reload());
+      return;
+    }
     reports = list;
-    last = [list, pending];
     const size = PAGE_SIZES.includes(Number(localStorage.getItem('lj-page-size'))) ? Number(localStorage.getItem('lj-page-size')) : 10;
     const pg = paginate(list, size, pageNo);
     pageNo = pg.page;
-    mount(el, appPage('#/laporan', html`
-      <div class="flex items-center justify-between gap-gutter-sm">
-        <h1 class="font-headline text-headline-md">Laporan Saya</h1>
-        <a href="#/laporan/baru" class="btn-sm btn-primary">${icon('add', 'text-[18px]')}Buat</a>
-      </div>
+    mount(el, appPage('#/laporan', html`${listHeader()}
       ${list.length ? html`<div class="grid gap-gutter-md lg:grid-cols-2 xl:grid-cols-3" data-list>${pg.items.map((r) => reportCard(r, pending.get(r.id), { full: true }))}</div>
         ${pager(pg, size)}`
         : html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Belum ada laporan.</p>`}`));
@@ -151,6 +175,5 @@ export function renderReportsList(el) {
     on(main, 'click', '[data-page]', (e, t) => { pageNo = Number(t.dataset.page); draw(...last); window.scrollTo(0, 0); });
     on(main, 'change', '[data-size]', (e, t) => { localStorage.setItem('lj-page-size', t.value); pageNo = 1; draw(...last); });
   };
-  mount(el, appPage('#/laporan', html`<p class="font-body text-body-md text-light-on-surface-variant">Memuat laporan…</p>`));
   return watchMine(draw);
 }
