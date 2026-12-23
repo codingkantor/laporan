@@ -106,3 +106,13 @@ test('kegiatan table: slim Hari/Tanggal and Jam columns, widths fill the 170 mm 
   generatePdf(tenDayReport(), { fullName: 'A' }, images, { jsPDF, autoTable: spy });
   assert.deepEqual([0, 1, 2, 3, 4].map((i) => cols[i].cellWidth), [8, 26, 23, 53, 60]);
 });
+
+test('kegiatan table prints {tempat} as that day\'s place', () => {
+  let body;
+  const spy = (doc, opts) => { if (opts.head?.[0]?.[1] === 'Hari/Tanggal') body = opts.body; return autoTable(doc, opts); };
+  const r = tenDayReport();
+  r.days[0].rows[0].kegiatan = 'Berangkat menuju {tempat}';
+  generatePdf(r, { fullName: 'A' }, images, { jsPDF, autoTable: spy });
+  assert.equal(body[0][3], 'Berangkat menuju Desa Leksula');
+  assert.equal(r.days[0].rows[0].kegiatan, 'Berangkat menuju {tempat}');
+});

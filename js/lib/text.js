@@ -42,10 +42,13 @@ export function formatTempatTugas(list) {
 
 // "Desa {desa}" di template berarti nama tempat lengkap (vars.tempat), sehingga "Kepala Desa {desa}"
 // menjadi "Kepala Dinas …" untuk instansi. Tanpa vars.tempat, {desa} diisi biasa.
+// Kode yang diisi otomatis di teks kegiatan, judul foto, dan template.
+export const KODE_RE = /\{(tempatBerikut|tempat|desaBerikut|desa|kecamatanBerikut|kecamatan|survei)\}/;
+
 export function fillPlaceholders(text, vars) {
   return text
     .replace(/Desa \{(desa|desaBerikut)\}/g, (m, key) => vars[key === 'desa' ? 'tempat' : 'tempatBerikut'] ?? m)
-    .replace(/\{(desaBerikut|kecamatanBerikut|desa|kecamatan|survei)\}/g, (m, key) => vars[key] ?? m);
+    .replace(/\{(tempatBerikut|tempat|desaBerikut|kecamatanBerikut|desa|kecamatan|survei)\}/g, (m, key) => vars[key] ?? m);
 }
 
 export function formatJam(mulai, selesai) {

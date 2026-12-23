@@ -3,13 +3,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, newPage, signIn, ownerSet } from './helpers.mjs';
 
-let env, page;
+let env, page, uid;
 const base = 'http://127.0.0.1:5050/?emulator';
 
 before(async () => {
   env = await setup();
   ({ page } = await newPage(env.browser, { viewport: { width: 1280, height: 800 } }));
-  const uid = await signIn(page, 'tempat@example.com', 'tempat');
+  uid = await signIn(page, 'tempat@example.com', 'tempat');
   await ownerSet('config/admins', { uids: [uid] });
   await ownerSet(`users/${uid}`, { fullName: 'Petugas Tempat', signature: 'data:image/png;base64,AA', status: 'disetujui' });
   await ownerSet('desa/8109010001', { nama: 'Waelo', kecamatan: 'Namrole', kodeKecamatan: '010', aktif: true });
@@ -31,6 +31,26 @@ test('editor: instansi dari daftar tanpa kata "Desa", tempat lain bisa diketik s
   await page.getByRole('button', { name: /Tambah "PT Sinar Laut Namrole"/ }).click();
   await page.getByText('Format di PDF: Dinas Pertanian Kabupaten Buru Selatan, Desa Waelo Kecamatan Namrole, dan PT Sinar Laut Namrole').waitFor();
   assert.equal(await page.getByText('Desa Dinas Pertanian').count(), 0);
+});
+
+test('kegiatan: kode {tempat} mengikuti tempat tugas hari itu, di isian, pratinjau, dan saat tempat diganti', async () => {
+  const waelo = { desaId: '8109010001', desa: 'Waelo', kecamatan: 'Namrole', jenis: 'desa' };
+  const dinas = { desaId: '8109010099', desa: 'Dinas Pertanian Kabupaten Buru Selatan', kecamatan: '', jenis: 'instansi' };
+  await ownerSet('reports/tp1', {
+    userId: uid, userName: 'Petugas Tempat', jenis: 'translok', nomorSurat: 'T-9', kegiatan: 'Kunjungan', namaSurvei: 'PDRB', namaSurveiManual: false,
+    pembebanan: 'GG', tempatTugas: [waelo, dinas], tanggalMulai: '2026-12-16', tanggalSelesai: '2026-12-16', bulan: '2026-12',
+    days: [{ date: '2026-12-16', desaId: waelo.desaId, rows: [{ jamMulai: '09:00', jamSelesai: '09:15', kegiatan: 'Ketik di sini', hasil: '' }] }],
+    fotoSections: [], kotaTtd: 'Namrole', tanggalTtd: '2026-12-16', status: 'draft', updatedAt: new Date(),
+  });
+  await page.goto(`${base}#/laporan/tp1/edit`);
+  await page.locator('[data-goto="1"]').click();
+  const keg = page.locator('[data-day="0"] [data-k=kegiatan]');
+  await keg.fill('Berangkat dari Kantor BPS menuju {tempat}');
+  await page.getByText('Di PDF: Berangkat dari Kantor BPS menuju Desa Waelo').waitFor();
+  await page.locator('[data-day-desa]').selectOption(dinas.desaId);
+  await page.getByText('Di PDF: Berangkat dari Kantor BPS menuju Dinas Pertanian Kabupaten Buru Selatan').waitFor();
+  assert.equal(await keg.inputValue(), 'Berangkat dari Kantor BPS menuju {tempat}');
+  await page.locator('[data-live-a4]').getByText('Berangkat dari Kantor BPS menuju Dinas Pertanian Kabupaten Buru Selatan').waitFor();
 });
 
 test('admin: Buat kode memberi kode unik; instansi tanpa kecamatan boleh', async () => {

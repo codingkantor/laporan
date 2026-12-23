@@ -2,7 +2,7 @@
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatTempatTugas, extractNamaSurvei, namaTempat, jenisTempat } from '../lib/text.js';
 import { formatTanggalTugas, formatHariTanggal } from '../lib/dates.js';
-import { syncDays, buildFotoSections, applySuratTugas, fillDayDesa, fillRowPlaceholders } from '../lib/report-model.js';
+import { syncDays, buildFotoSections, applySuratTugas, fillDayDesa } from '../lib/report-model.js';
 import { parseSuratTugas } from '../lib/surat-tugas.js';
 import { matchDesa } from '../lib/desa-match.js';
 import { compressImage } from '../services/images.js';
@@ -172,7 +172,6 @@ async function commit(ctx, patch) {
     x.days = fillDayDesa(days, tempat);
     // Baris laporan salinan dipakai sampai semua harinya terbentuk (tanggal mulai biasanya diisi dulu).
     if (x.templateDays && x.days.length >= x.templateDays.length) x.templateDays = null;
-    fillRowPlaceholders(x);
     // Tanpa daftar kategori (belum termuat) bagian foto tidak dibangun ulang agar isinya tidak hilang.
     if (patch.tempatTugas && ctx.master.categories.length) x.fotoSections = buildFotoSections(tempat, ctx.master.categories, x.fotoSections);
   }, { redraw: true });

@@ -2,7 +2,7 @@
 // Bukan iframe PDF: Chrome Android tidak bisa menampilkan PDF di dalam iframe.
 import { html, icon, on, toast, confirmDialog, loadScript, downloadBlob } from '../ui.js';
 import { state } from '../state.js';
-import { validateReport } from '../lib/report-model.js';
+import { validateReport, renderDays } from '../lib/report-model.js';
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
 import { KOLOM_KEGIATAN, buildKegiatanBody, photoRows, pageRule, sectionNewPage } from '../lib/pdf-layout.js';
@@ -22,7 +22,7 @@ export function a4(r, profile) {
     ['Tanggal Tugas', r.tanggalMulai ? formatTanggalTugas(r.tanggalMulai, r.tanggalSelesai || r.tanggalMulai) : ''],
     ['Pembebanan Anggaran', r.pembebanan],
   ];
-  const body = buildKegiatanBody(r.days);
+  const body = buildKegiatanBody(renderDays(r));
   const sections = r.fotoSections.filter((s) => s.groups.some((g) => g.photos.length));
   return html`<div class="flex flex-col gap-gutter-md overflow-x-auto bg-white p-gutter-lg text-[12px] leading-snug text-black shadow" style="font-family:'Times New Roman',Times,serif">
     <h3 class="text-center text-[15px] font-bold">LAPORAN PERJALANAN DINAS</h3>
@@ -85,8 +85,11 @@ export function bind(root, ctx) {
   });
 }
 
-async function makePdf(ctx) {
-  const r = ctx.report;
+const makePdf = (ctx) => savePdf(ctx.report, () => ctx.change((x) => { x.status = 'selesai'; }, { keepStatus: true, now: true, redraw: true }));
+
+// Buat PDF dari data terkini, unduh, lalu kirim ke Drive kantor (dipakai editor dan tombol Unduh PDF di kartu).
+// onMade dipanggil setelah PDF diunduh, sebelum dikirim.
+export async function savePdf(r, onMade) {
   const warnings = validateReport(r, state.profile);
   if (warnings.length && !(await confirmDialog(`Masih ada yang perlu diperiksa:\n• ${warnings.join('\n• ')}\n\nTetap buat PDF?`, { ok: 'Tetap buat PDF' }))) return;
 
@@ -109,7 +112,7 @@ async function makePdf(ctx) {
 
   downloadBlob(blob, fileName);
 
-  ctx.change((x) => { x.status = 'selesai'; }, { keepStatus: true, now: true, redraw: true });
+  onMade?.();
   await queuePdf(r, blob, fileName);
   toast(navigator.onLine ? 'PDF diunduh dan sedang dikirim ke Drive kantor.' : 'PDF diunduh. Akan dikirim ke Drive kantor saat ada sinyal.');
 }

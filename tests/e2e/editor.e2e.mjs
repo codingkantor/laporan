@@ -56,14 +56,16 @@ test('identitas: fields, desa picker, date range → 10 day cards, autosaved', a
   assert.equal(await page.locator('[data-field=nomorSurat]').inputValue(), 'T-112/8109/VS.330/2026');
 });
 
-test('template fills {desa}; shortening range asks before dropping a filled day', async () => {
+test('template keeps {desa} and shows it filled; shortening range asks before dropping a filled day', async () => {
   await page.getByRole('button', { name: /Lanjut: Kegiatan/ }).click();
   const day1 = page.locator('[data-day="0"]');
   await day1.getByRole('button', { name: 'Dari Template' }).click();
   await page.getByText('Koordinasi dengan Kepala Desa Hote').click();
   await page.getByRole('button', { name: 'Tambahkan' }).click();
-  assert.equal(await day1.locator('[data-k=kegiatan]').inputValue(), 'Koordinasi dengan Kepala Desa Hote');
-  assert.equal(await day1.locator('[data-k=hasil]').inputValue(), 'Melapor kegiatan Survei Kesejahteraan.');
+  // Kode tetap di isian (ikut tempat hari itu bila diganti); hasil isinya tampil di bawahnya.
+  assert.equal(await day1.locator('[data-k=kegiatan]').inputValue(), 'Koordinasi dengan Kepala Desa {desa}');
+  await day1.getByText('Di PDF: Koordinasi dengan Kepala Desa Hote').waitFor();
+  await day1.getByText('Di PDF: Melapor kegiatan Survei Kesejahteraan.').waitFor();
   assert.equal(await day1.locator('[data-k=jamMulai]').inputValue(), '08:00');
 
   const day10 = page.locator('[data-day="9"]');
@@ -81,7 +83,7 @@ test('template fills {desa}; shortening range asks before dropping a filled day'
   await page.getByText('7 s.d 9 September 2026').waitFor();
   await page.locator('[data-goto="1"]').click();
   assert.equal(await page.locator('[data-day]').count(), 3);
-  assert.equal(await page.locator('[data-day="0"] [data-k=kegiatan]').inputValue(), 'Koordinasi dengan Kepala Desa Hote');
+  assert.equal(await page.locator('[data-day="0"] [data-k=kegiatan]').inputValue(), 'Koordinasi dengan Kepala Desa {desa}');
 });
 
 test('surat tugas read later (offline queue) fills only empty fields', async () => {

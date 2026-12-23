@@ -200,18 +200,25 @@ test('syncDays places template rows on new days by position', async () => {
   assert.equal(tpl[0].rows[0].kegiatan, 'A', 'template rows are copied');
 });
 
-test('fillRowPlaceholders fills {desa}, {desaBerikut} per day once desa is known', async () => {
-  const { fillRowPlaceholders } = await import('../js/lib/report-model.js');
+test('renderDays fills {tempat}, {desa}, {desaBerikut} per day at print time and leaves the stored text alone', async () => {
+  const { renderDays } = await import('../js/lib/report-model.js');
   const r = {
     namaSurvei: 'KSA',
-    tempatTugas: [{ desaId: 'h', desa: 'Hote', kecamatan: 'Waesama' }, { desaId: 'o', desa: 'Oki', kecamatan: 'Namrole' }],
-    days: [{ desaId: 'h', rows: [{ kegiatan: 'Dari Desa {desa} ke Desa {desaBerikut}', hasil: '{survei}' }] },
-      { desaId: 'o', rows: [{ kegiatan: 'Di Desa {desa}', hasil: '' }] },
-      { desaId: null, rows: [{ kegiatan: 'Desa {desa}', hasil: '' }] }],
+    tempatTugas: [{ desaId: 'h', desa: 'Hote', kecamatan: 'Waesama' }, { desaId: 'o', desa: 'Oki', kecamatan: 'Namrole' },
+      { desaId: 'i', desa: 'Dinas Pendapatan Daerah', kecamatan: '', jenis: 'instansi' }],
+    days: [{ desaId: 'h', rows: [{ kegiatan: 'Dari Desa {desa} ke {tempatBerikut}', hasil: '{survei}' }] },
+      { desaId: 'o', rows: [{ kegiatan: 'Di {tempat}', hasil: '' }] },
+      { desaId: 'i', rows: [{ kegiatan: 'Menuju {tempat}', hasil: 'Tiba di Desa {desa}' }] },
+      { desaId: null, rows: [{ kegiatan: '{tempat}', hasil: '' }] }],
   };
-  fillRowPlaceholders(r);
-  assert.deepEqual(r.days.map((d) => d.rows[0].kegiatan), ['Dari Desa Hote ke Desa Oki', 'Di Desa Oki', 'Desa {desa}']);
-  assert.equal(r.days[0].rows[0].hasil, 'KSA');
+  const before = structuredClone(r);
+  const out = renderDays(r);
+  assert.deepEqual(out.map((d) => d.rows[0].kegiatan), ['Dari Desa Hote ke Desa Oki', 'Di Desa Oki', 'Menuju Dinas Pendapatan Daerah', '{tempat}']);
+  assert.equal(out[0].rows[0].hasil, 'KSA');
+  assert.equal(out[2].rows[0].hasil, 'Tiba di Dinas Pendapatan Daerah');
+  assert.deepEqual(r, before, 'stored rows keep their codes');
+  r.days[1].desaId = 'i';
+  assert.equal(renderDays(r)[1].rows[0].kegiatan, 'Di Dinas Pendapatan Daerah', 'follows the day\'s place when it changes');
 });
 
 test('retargetDayDesa swaps the old desa name for the new one in that day and in the previous trip row', async () => {
@@ -226,6 +233,16 @@ test('retargetDayDesa swaps the old desa name for the new one in that day and in
   assert.equal(r.days[1].rows[0].kegiatan, 'Koordinasi dengan Kepala Desa Leksula');
   assert.equal(r.days[1].rows[0].hasil, 'Desa Leksula aman');
   assert.equal(r.days[0].rows[0].kegiatan, 'Dari Desa Hote ke Desa Leksula');
+});
+
+test('retargetDayDesa ignores letter case in the old place name', async () => {
+  const { retargetDayDesa } = await import('../js/lib/report-model.js');
+  const r = {
+    tempatTugas: [{ desaId: 'k', desa: 'Dinas Komunikasi dan Informatika', jenis: 'instansi' }, { desaId: 'p', desa: 'Dinas Pendapatan Daerah', jenis: 'instansi' }],
+    days: [{ desaId: 'k', rows: [{ kegiatan: 'Menuju Dinas Komunikasi Dan Informatika', hasil: '' }] }],
+  };
+  retargetDayDesa(r, 0, 'p');
+  assert.equal(r.days[0].rows[0].kegiatan, 'Menuju Dinas Pendapatan Daerah');
 });
 
 test('copyReport of a copy (sent payload, no days yet) keeps its template rows', async () => {
@@ -254,7 +271,7 @@ test('paginate: slices pages, clamps the page, reports the range', async () => {
 });
 
 test('offices as tempat tugas: photo titles, retarget and copy use the place name without "Desa"', async () => {
-  const { buildFotoSections, retargetDayDesa, copyReport, fillRowPlaceholders } = await import('../js/lib/report-model.js');
+  const { buildFotoSections, retargetDayDesa, copyReport, renderDays } = await import('../js/lib/report-model.js');
   const dinas = { desaId: 'i1', desa: 'Dinas Pertanian Kabupaten Buru Selatan', kecamatan: 'Namrole' };
   const waelo = { desaId: 'd1', desa: 'Waelo', kecamatan: 'Namrole' };
   const [s] = buildFotoSections([dinas], [{ judul: 'Sampai di Desa {desa}', urutan: 1 }], []);
@@ -271,6 +288,14 @@ test('offices as tempat tugas: photo titles, retarget and copy use the place nam
   assert.equal(c.templateDays[0].rows[0].kegiatan, 'Koordinasi dengan Kepala Desa {desa}');
 
   r.days[0].rows[0].kegiatan = 'Berangkat menuju Desa {desa}';
-  fillRowPlaceholders(r);
-  assert.equal(r.days[0].rows[0].kegiatan, 'Berangkat menuju Dinas Pertanian Kabupaten Buru Selatan');
+  assert.equal(renderDays(r)[0].rows[0].kegiatan, 'Berangkat menuju Dinas Pertanian Kabupaten Buru Selatan');
+});
+
+test('validateReport warns when a code cannot be filled (day without a place)', () => {
+  const r = newReport({ id: 'v', userId: 'u', userName: 'A', today: '2026-12-23' });
+  r.tempatTugas = [{ desaId: 'w', desa: 'Waelo', kecamatan: 'Namrole' }];
+  r.days = [{ date: '2026-12-23', desaId: null, rows: [{ kegiatan: 'Menuju {tempat}', hasil: '' }] },
+    { date: '2026-12-24', desaId: 'w', rows: [{ kegiatan: 'Di {tempat}', hasil: '' }] }];
+  const w = validateReport(r, { signature: 'x' }).filter((x) => x.includes('{'));
+  assert.deepEqual(w, ['Hari Rabu, 23 Desember 2026 masih berisi kode {tempat}; pilih Tempat tugas hari ini']);
 });

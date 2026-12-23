@@ -11,6 +11,7 @@ import { purgeReport, pendingDeletesFor, getPdfBlob } from '../services/uploads.
 import { paginate } from '../lib/report-model.js';
 import { appPage } from './layout.js';
 import { copyToMine, sendToPetugas } from './report-share.js';
+import { savePdf } from './step-pratinjau.js';
 
 export { JENIS };
 export const reportTitle = judulLaporan;
@@ -51,7 +52,10 @@ export function reportCard(r, pending, { full = false } = {}) {
   </article>`;
 }
 
+// Laporan sendiri: PDF dibuat ulang dari data terkini. Laporan petugas lain: PDF tersimpan (tanda tangan
+// pemiliknya tidak ada di perangkat ini).
 export async function downloadReportPdf(r) {
+  if (r.userId === state.user?.uid) return savePdf(r);
   try {
     const blob = await getPdfBlob(r);
     if (!blob) return toast('PDF belum dibuat. Buka laporan lalu tekan Unduh & Simpan PDF.');
@@ -82,7 +86,12 @@ export async function removeReport(r) {
 // Aksi kartu (delegasi) untuk daftar yang dipegang pemanggil.
 export function bindCardActions(root, getReports) {
   const find = (t) => getReports().find((r) => r.id === t.closest('[data-report]').dataset.report);
-  on(root, 'click', '[data-act=pdf]', (e, t) => { const r = find(t); if (r) downloadReportPdf(r); });
+  on(root, 'click', '[data-act=pdf]', (e, t) => {
+    const r = find(t);
+    if (!r || t.disabled) return;
+    t.disabled = true;
+    downloadReportPdf(r).finally(() => { t.disabled = false; });
+  });
   on(root, 'click', '[data-act=hapus]', (e, t) => { const r = find(t); if (r) removeReport(r); });
   on(root, 'click', '[data-act=salin]', (e, t) => { const r = find(t); if (r) copyToMine(r); });
   on(root, 'click', '[data-act=kirim]', (e, t) => { const r = find(t); if (r) sendToPetugas(r); });

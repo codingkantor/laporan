@@ -56,10 +56,12 @@ test("B opens A's shared link, cannot edit, copies it into a new draft", async (
   await b.locator('[data-date=selesai]').fill('2026-11-03');
   await b.getByText('2 s.d 3 November 2026').waitFor();
   await b.getByRole('button', { name: /Lanjut: Kegiatan/ }).click();
-  assert.equal(await b.locator('[data-day="0"] [data-k=kegiatan]').inputValue(), 'Perjalanan dari Desa Oki Lama ke Desa {desaBerikut}');
+  // Kode dari salinan tetap di isian; nama tempat tampil di baris "Di PDF" dan ikut bila tempat hari diganti.
+  assert.equal(await b.locator('[data-day="0"] [data-k=kegiatan]').inputValue(), 'Perjalanan dari Desa {desa} ke Desa {desaBerikut}');
+  await b.locator('[data-day="0"]').getByText('Di PDF: Perjalanan dari Desa Oki Lama ke Desa {desaBerikut}').waitFor();
   await b.locator('[data-day="1"] [data-day-desa]').selectOption('8109041001');
-  await b.waitForFunction(() => document.querySelector('[data-day="0"] [data-k=kegiatan]')?.value === 'Perjalanan dari Desa Oki Lama ke Desa Hote');
-  assert.equal(await b.locator('[data-day="1"] [data-k=kegiatan]').inputValue(), 'Pencacahan di Desa Hote');
+  await b.locator('[data-day="0"]').getByText('Di PDF: Perjalanan dari Desa Oki Lama ke Desa Hote').waitFor();
+  await b.locator('[data-day="1"]').getByText('Di PDF: Pencacahan di Desa Hote').waitFor();
 });
 
 test('A sends the report to B; B accepts it from Beranda', async () => {

@@ -3,6 +3,7 @@
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
 import { KOLOM_KEGIATAN, buildKegiatanBody, photoRows, pageRule, sectionNewPage, fitBox } from '../lib/pdf-layout.js';
+import { renderDays } from '../lib/report-model.js';
 
 const PAGE_W = 210, PAGE_H = 297, M = 20, CONTENT_W = PAGE_W - 2 * M, BOTTOM = PAGE_H - M;
 const LINE = { lineColor: [0, 0, 0], lineWidth: 0.2 };
@@ -43,7 +44,7 @@ export function generatePdf(report, profile, images, { jsPDF, autoTable }) {
       [{ content: '(1)', styles: { fontStyle: 'normal' } }, { content: '(2)', styles: { fontStyle: 'normal' } },
         { content: '(3)', styles: { fontStyle: 'normal' } }, { content: '(4)', styles: { fontStyle: 'normal' } },
         { content: '(5)', styles: { fontStyle: 'normal' } }]],
-    body: buildKegiatanBody(report.days),
+    body: buildKegiatanBody(renderDays(report)),
   });
 
   // 4. Tanda tangan (rata kanan)

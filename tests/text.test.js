@@ -119,3 +119,9 @@ test('fillPlaceholders: "Desa {desa}" becomes the place name (tempat), so templa
     'Koordinasi dengan Kepala Dinas Pertanian, lalu ke Desa Waelo');
   assert.equal(fillPlaceholders(t, { desa: 'Waelo', desaBerikut: 'Elfule' }), 'Koordinasi dengan Kepala Desa Waelo, lalu ke Desa Elfule');
 });
+
+test('fillPlaceholders: {tempat} and {tempatBerikut} give the full place name', () => {
+  assert.equal(fillPlaceholders('Berangkat menuju {tempat}, lalu ke {tempatBerikut}', { tempat: 'Dinas Pertanian', tempatBerikut: 'Desa Waelo' }),
+    'Berangkat menuju Dinas Pertanian, lalu ke Desa Waelo');
+  assert.equal(fillPlaceholders('menuju {tempat}', {}), 'menuju {tempat}');
+});

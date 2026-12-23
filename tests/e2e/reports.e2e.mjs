@@ -49,14 +49,19 @@ test('lihat laporan: pratinjau A4 baca saja', async () => {
   await page.getByRole('heading', { name: 'Laporan Satu' }).waitFor();
 });
 
-test('laporan saya: unduh PDF dari Drive', async () => {
+test('laporan saya: tombol PDF di kartu membuat PDF baru dari data terkini dan mengirimnya ke Drive', async () => {
   await page.goto('http://127.0.0.1:5050/?emulator#/laporan');
   const card = page.locator('[data-report="r2"]');
   await card.waitFor();
-  const [dl] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'PDF' }).click()]);
+  await card.getByRole('button', { name: 'PDF' }).click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Tetap buat PDF' }).click()]);
   assert.match(dl.suggestedFilename(), /^Melsi Solin Syauta - Translok - Laporan Dua - .*\.pdf$/);
-  assert.equal((await readFile(await dl.path())).toString(), '%PDF-1.4 tes');
-  assert.deepEqual(calls.at(-1), { ...calls.at(-1), action: 'getFile', reportId: 'r2', driveFileId: 'drive-pdf-2' });
+  const pdf = await readFile(await dl.path());
+  assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+  assert.notEqual(pdf.toString(), '%PDF-1.4 tes', 'bukan PDF lama dari Drive');
+  assert.ok(!calls.some((c) => c.action === 'getFile' && c.driveFileId === 'drive-pdf-2'));
+  const queued = await page.evaluate(async () => (await (await import('/js/services/idb.js')).allItems()).map((i) => i.id));
+  assert.ok(queued.includes('pdf:r2'), 'PDF baru dikirim ke Drive');
 });
 
 test('hapus: tanpa file Drive langsung terhapus; dengan file Drive → Trash dulu', async () => {

@@ -1,6 +1,6 @@
 // Bentuk data laporan (blueprint §6) dan aturan yang mengubahnya.
 import { daysInRange, formatHariTanggal, jenisFromRange } from './dates.js';
-import { fillPlaceholders, extractNamaSurvei, namaTempat } from './text.js';
+import { fillPlaceholders, extractNamaSurvei, namaTempat, KODE_RE } from './text.js';
 
 export function newReport({ id, userId, userName, today }) {
   return {
@@ -70,6 +70,12 @@ export function validateReport(r, profile) {
   for (const d of r.days || []) {
     if (!d.rows?.length) w.push(`Hari ${formatHariTanggal(d.date)} belum berisi kegiatan`);
   }
+  renderDays(r).forEach((d) => {
+    const kode = d.rows.map((x) => `${x.kegiatan} ${x.hasil}`).join(' ').match(KODE_RE);
+    const saran = kode?.[1] === 'survei' ? 'isi Nama Survei di langkah Identitas'
+      : kode?.[1].endsWith('Berikut') ? 'pilih Tempat tugas hari berikutnya' : 'pilih Tempat tugas hari ini';
+    if (kode) w.push(`Hari ${formatHariTanggal(d.date)} masih berisi kode ${kode[0]}; ${saran}`);
+  });
   if (!profile?.signature) w.push('Tanda tangan belum dibuat (isi di halaman Profil)');
   return w;
 }
@@ -127,7 +133,7 @@ export const sameContent = (a, b) => JSON.stringify(canon(a)) === JSON.stringify
 const tempatOf = (r, desaId) => r.tempatTugas.find((t) => t.desaId === desaId);
 const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Ganti nama tempat lama (mis. "Desa Waelo" atau "Dinas Pertanian …") di teks; to = tempat baru atau placeholder.
-const swapTempat = (text, from, to) => (text || '').replace(new RegExp(`${escRe(namaTempat(from))}(?![\\p{L}\\d])`, 'gu'), () => (typeof to === 'string' ? to : namaTempat(to)));
+const swapTempat = (text, from, to) => (text || '').replace(new RegExp(`${escRe(namaTempat(from))}(?![\\p{L}\\d])`, 'giu'), () => (typeof to === 'string' ? to : namaTempat(to)));
 
 // Nilai placeholder untuk satu tempat (dan tempat hari berikutnya).
 export const tempatVars = (own, next, survei) => ({
@@ -155,14 +161,15 @@ export function copyReport(src, { id, userId, userName, today }) {
   return r;
 }
 
-// Isi placeholder di baris kegiatan yang desanya sudah diketahui (baris dari salinan atau template).
-export function fillRowPlaceholders(r) {
-  r.days.forEach((day, k) => {
-    const own = tempatOf(r, day.desaId), next = nextDesa(r, k);
-    const vars = tempatVars(own, next, r.namaSurvei);
-    mapRows(day.rows, (t) => fillPlaceholders(t || '', vars));
-  });
-}
+// Nilai kode ({tempat}, {desa}, {tempatBerikut}, …) untuk hari k, dari tempat tugas hari itu.
+export const dayVars = (r, k) => tempatVars(tempatOf(r, r.days[k].desaId), nextDesa(r, k), r.namaSurvei);
+
+// Hari dengan kode di Kegiatan/Hasil sudah diisi, untuk pratinjau dan PDF. Teks tersimpan tetap berisi kode,
+// jadi nama selalu mengikuti tempat tugas hari itu walau tempatnya diganti kemudian.
+export const renderDays = (r) => (r.days || []).map((day, k) => {
+  const vars = dayVars(r, k);
+  return { ...day, rows: (day.rows || []).map((row) => ({ ...row, kegiatan: fillPlaceholders(row.kegiatan || '', vars), hasil: fillPlaceholders(row.hasil || '', vars) })) };
+});
 
 // Desa hari i diganti: "Desa <lama>" di baris hari itu, dan di baris perjalanan hari sebelumnya yang menuju
 // desa lama, ikut diganti ke desa baru (atau kembali ke placeholder bila desa dikosongkan).
