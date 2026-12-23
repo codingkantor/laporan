@@ -104,6 +104,9 @@ test('panduan kode: daftar kode di langkah Kegiatan, halaman Panduan Kode, lalu 
   await hint.getByRole('link', { name: 'Panduan kode' }).click();
   await page.getByText('Tempat berikutnya dan sebelumnya').waitFor();
   assert.equal(await page.locator('[data-kode]').count(), 10);
+  // Menu Panduan tepat di bawah Laporan Saya.
+  const menu = await page.locator('nav[aria-label="Navigasi utama"]:visible').evaluate((n) => [...n.querySelectorAll('a')].map((a) => a.lastChild.textContent.trim()));
+  assert.deepEqual(menu.slice(0, 3), ['Beranda', 'Laporan Saya', 'Panduan']);
   await page.getByRole('link', { name: 'Kembali' }).click();
   await page.waitForURL(editor);
 });

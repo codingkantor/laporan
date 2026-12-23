@@ -41,6 +41,7 @@ function appHeader({ title, subtitle, back, step } = {}, sidebar = false) {
 const NAV = [
   ['#/', 'home', 'Beranda'],
   ['#/laporan', 'description', 'Laporan Saya'],
+  ['#/kode', 'list_alt', 'Panduan'],
   ['#/profil', 'person', 'Profil'],
 ];
 

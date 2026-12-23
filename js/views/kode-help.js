@@ -50,7 +50,7 @@ export function renderKodeHelp(el) {
       ${li('Kode yang tidak bisa diisi (salah ketik, hari tanpa tempat tugas, atau tidak ada tempat berikutnya/sebelumnya) tetap tertulis apa adanya, dan pratinjau PDF memberi peringatan.')}</ul>`)}
   </div>`;
   el = viewRoot(el);
-  mount(el, appPage(null, body, { title: 'Panduan Kode {…}', subtitle: 'Teks otomatis di laporan', back: '#/' }));
+  mount(el, appPage('#/kode', body, { title: 'Panduan Kode {…}', subtitle: 'Teks otomatis di laporan', back: '#/' }));
   // Kembali ke halaman asal (mis. editor), bukan selalu ke Beranda.
   on(el, 'click', 'a[aria-label=Kembali]', (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } });
 }
