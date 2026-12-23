@@ -2,7 +2,7 @@
 // deps = { jsPDF, autoTable } diinjeksi: di browser dari js/vendor (UMD), di tes dari node_modules.
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
-import { buildKegiatanBody, photoRows, pageRule, fitBox } from '../lib/pdf-layout.js';
+import { buildKegiatanBody, photoRows, pageRule, sectionNewPage, fitBox } from '../lib/pdf-layout.js';
 
 const PAGE_W = 210, PAGE_H = 297, M = 20, CONTENT_W = PAGE_W - 2 * M, BOTTOM = PAGE_H - M;
 const LINE = { lineColor: [0, 0, 0], lineWidth: 0.2 };
@@ -72,7 +72,7 @@ export function generatePdf(report, profile, images, { jsPDF, autoTable }) {
     let blank = false; // sisa halaman sebelumnya sengaja dikosongkan (kwitansi)
     for (const s of sections) {
       const groups = s.groups.filter((x) => x.photos?.length);
-      if (blank || pageRule(s, groups[0]).newPage) newPage();
+      if (blank || sectionNewPage(s) || pageRule(s, groups[0]).newPage) newPage();
       blank = false;
       if (y + 30 > BOTTOM) { doc.addPage(); y = M; }
       doc.setFont('times', 'bold').setFontSize(12);

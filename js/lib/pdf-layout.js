@@ -28,13 +28,16 @@ export function photoRows(count) {
   return rows;
 }
 
-// Aturan halaman dokumentasi (permintaan pengguna): grup "Kegiatan Pendataan…" selalu mulai di halaman baru;
-// dokumentasi transport (grup "Dokumentasi Transport…" atau bagian tambahan) juga, dan sisa halamannya
-// dibiarkan kosong untuk menempel kwitansi. Dikenali dari awal judul.
+// Aturan halaman dokumentasi (permintaan pengguna): bagian per desa "Dokumentasi Kegiatan Pendataan di Desa …"
+// selalu mulai di halaman baru, grup di dalamnya mengalir biasa. Dokumentasi transport (grup "Dokumentasi
+// Transport…" atau bagian tambahan) juga mulai di halaman baru, dan sisa halamannya dibiarkan kosong untuk
+// menempel kwitansi. Dikenali dari awal judul.
+export const sectionNewPage = (section) => (section?.judul || '').trim().toLowerCase().startsWith('dokumentasi kegiatan pendataan');
+
 export function pageRule(section, group) {
   const j = (group?.judul || '').trim().toLowerCase();
   if (section.custom || j.startsWith('dokumentasi transport')) return { newPage: true, blankAfter: true };
-  return { newPage: j.startsWith('kegiatan pendataan'), blankAfter: false };
+  return { newPage: false, blankAfter: false };
 }
 
 // Gambar (iw×ih) dimuat ke kotak bw×bh tanpa mengubah perbandingan sisi, di tengah kotak.

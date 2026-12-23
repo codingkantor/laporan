@@ -27,11 +27,13 @@ test('photoRows', () => {
   assert.deepEqual(photoRows(0), []);
 });
 
-test('pageRule: pendataan starts a page; transport starts a page and leaves the rest blank', async () => {
-  const { pageRule } = await import('../js/lib/pdf-layout.js');
+test('pageRule: desa section starts a page, its groups flow; transport starts a page and leaves the rest blank', async () => {
+  const { pageRule, sectionNewPage } = await import('../js/lib/pdf-layout.js');
   const desa = { desaId: 'a', judul: 'Dokumentasi Kegiatan Pendataan di Desa A' };
+  assert.equal(sectionNewPage(desa), true);
+  assert.equal(sectionNewPage({ desaId: null, judul: 'Bagian Tambahan', custom: true }), false);
   assert.deepEqual(pageRule(desa, { judul: 'Sampai di Desa A' }), { newPage: false, blankAfter: false });
-  assert.deepEqual(pageRule(desa, { judul: 'Kegiatan Pendataan di Desa A' }), { newPage: true, blankAfter: false });
+  assert.deepEqual(pageRule(desa, { judul: 'Kegiatan Pendataan di Desa A' }), { newPage: false, blankAfter: false });
   assert.deepEqual(pageRule(desa, { judul: 'dokumentasi transport perjalanan ke Desa A' }), { newPage: true, blankAfter: true });
   assert.deepEqual(pageRule({ desaId: null, judul: 'Bagian Tambahan (Transport)', custom: true }, { judul: '' }), { newPage: true, blankAfter: true });
 });

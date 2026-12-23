@@ -5,7 +5,7 @@ import { state } from '../state.js';
 import { validateReport } from '../lib/report-model.js';
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
-import { buildKegiatanBody, photoRows, pageRule } from '../lib/pdf-layout.js';
+import { buildKegiatanBody, photoRows, pageRule, sectionNewPage } from '../lib/pdf-layout.js';
 import { pdfFileName } from '../lib/filename.js';
 import { generatePdf } from '../services/pdf.js';
 import { getImage, queuePdf } from '../services/uploads.js';
@@ -38,7 +38,8 @@ export function a4(r, profile) {
       ${profile?.signature ? html`<img src="${profile.signature}" alt="Tanda tangan" class="my-1 h-14 object-contain">` : html`<span class="my-1 h-14"></span>`}
       <span>${profile?.fullName || r.userName}</span>
     </div>
-    ${sections.map((s) => html`<div class="mt-gutter-md flex flex-col gap-2 border-t border-dashed border-gray-400 pt-gutter-md">
+    ${sections.map((s, si) => html`<div class="mt-gutter-md flex flex-col gap-2 border-t border-dashed border-gray-400 pt-gutter-md">
+      ${si > 0 && sectionNewPage(s) ? html`<p class="text-center text-[10px] italic text-gray-500" data-page-break>— halaman baru —</p>` : ''}
       <h4 class="text-center font-bold">${s.judul}</h4>
       ${s.groups.filter((g) => g.photos.length).map((g) => { const rule = pageRule(s, g); return html`
         ${rule.newPage ? html`<p class="text-center text-[10px] italic text-gray-500" data-page-break>— halaman baru —</p>` : ''}
