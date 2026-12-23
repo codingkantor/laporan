@@ -4,13 +4,12 @@ import { logout } from '../services/session.js';
 import { auth } from '../firebase.js';
 import { html, icon, mount, on, toast } from '../ui.js';
 import { state } from '../state.js';
-import { logo, viewRoot } from './layout.js';
+import { viewRoot } from './layout.js';
 
 function shell(card) {
   return html`<div class="mx-auto flex min-h-screen max-w-md flex-col gap-gutter-xl bg-light-surface px-gutter-lg py-section">
     <section class="flex flex-col items-center gap-gutter-md text-center">
-      ${logo('w-16 h-16 text-headline-md rounded-md')}
-      <h1 class="font-headline text-headline-lg text-light-primary">Lapor Jejak</h1>
+      <h1><img src="icons/logo.png" alt="Lapor Jejak" class="mx-auto h-44 w-auto rounded-xl"></h1>
       <p class="text-body-md text-light-on-surface-variant">Laporan Perjalanan Dinas &amp; Translok BPS Kabupaten Buru Selatan</p>
     </section>
     <div class="mt-auto flex flex-col gap-gutter-lg">${card}</div>
