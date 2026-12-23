@@ -6,6 +6,7 @@ import { state, setState, subscribe, isAdmin } from './state.js';
 import { route, start, renderNow, navigate } from './router.js';
 import { watchProfile, watchAdmins, watchUsers } from './services/data.js';
 import { startQueue } from './services/uploads.js';
+import { syncNow } from './services/sync.js';
 import { html, mount } from './ui.js';
 import { renderLogin, renderPending } from './views/login.js';
 import { renderProfile } from './views/profile.js';
@@ -53,6 +54,7 @@ onAuthStateChanged(auth, (user) => {
   stopProfile = watchProfile(user.uid, (profile) => setState({ profile }));
 });
 
+document.addEventListener('click', (e) => { const btn = e.target.closest('[data-sync]'); if (btn) syncNow(btn); });
 window.addEventListener('online', () => setState({ online: true }));
 window.addEventListener('offline', () => setState({ online: false }));
 
