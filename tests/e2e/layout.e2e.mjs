@@ -65,3 +65,25 @@ test('HP: kotak isian minimal 16px agar tidak zoom saat mengetik', async () => {
   }));
   assert.deepEqual(sizes.filter((s) => s < 16), [], `ukuran huruf: ${sizes}`);
 });
+
+test('Panel Admin: menu tetap terlihat saat daftar panjang digulir (PC dan HP)', async () => {
+  const page = await approved({ width: 1280, height: 800 }, 'adminscroll');
+  await ownerSet('config/admins', { uids: [await page.evaluate(async () => (await import('./js/firebase.js')).auth.currentUser.uid)] });
+  await page.getByRole('link', { name: 'Admin' }).filter({ visible: true }).waitFor();
+  await page.goto('http://127.0.0.1:5050/?emulator#/admin/desa');
+  await page.getByRole('button', { name: 'Isi data awal' }).click();
+  await page.getByText('Desa Waeken').waitFor();
+  const visibleAfterScroll = async (name) => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(200);
+    const link = page.getByRole('link', { name }).filter({ visible: true }).first();
+    const b = await link.boundingBox();
+    return b && b.y >= 0 && b.y + b.height <= page.viewportSize().height;
+  };
+  assert.ok(await visibleAfterScroll('Pantau Laporan'), 'PC: menu samping ikut tergulir');
+  await page.setViewportSize({ width: 400, height: 860 });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const s = await page.locator('summary:visible').boundingBox();
+  assert.ok(s && s.y >= 0 && s.y < 100, `HP: bilah menu admin ikut tergulir ${JSON.stringify(s)}`);
+});

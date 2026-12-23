@@ -96,7 +96,7 @@ const ADMIN_NAV = [
 export let pendingCount = 0;
 export const setPendingCount = (n) => { pendingCount = n; document.querySelectorAll('[data-pending-badge]').forEach((b) => { b.textContent = n; b.hidden = !n; }); };
 
-// Halaman admin: sidebar di layar lebar, menu lipat di HP.
+// Halaman admin: sidebar di layar lebar, menu lipat di HP. Keduanya tetap di layar saat daftar panjang digulir.
 export function adminPage(active, title, subtitle, body) {
   const nav = html`${ADMIN_NAV.map(([href, ic, label, badge]) => {
     const on = href === active;
@@ -105,13 +105,13 @@ export function adminPage(active, title, subtitle, body) {
       ${badge ? html`<span data-pending-badge class="rounded-full bg-light-error px-2 text-label-sm text-light-on-error" ${pendingCount ? '' : html`hidden`}>${pendingCount}</span>` : ''}</a>`;
   })}`;
   return html`<div class="min-h-screen bg-light-surface lg:flex">
-    <aside class="hidden w-64 shrink-0 flex-col gap-gutter-lg bg-light-primary p-gutter-lg text-light-on-primary lg:flex lg:min-h-screen">
+    <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-gutter-lg overflow-y-auto bg-light-primary p-gutter-lg text-light-on-primary lg:flex">
       <a href="#/admin" class="flex items-center gap-gutter-md">${logo('w-10 h-10')}
         <div class="flex flex-col"><span class="font-headline text-title-lg">Lapor Jejak</span><span class="text-body-sm text-light-primary-container">Panel Admin BPS</span></div></a>
       <nav class="flex flex-col gap-gutter-xs">${nav}</nav>
       <div class="mt-auto border-t border-white/20 pt-gutter-lg"><a href="#/" class="btn w-full bg-light-surface-container-lowest text-light-primary">${icon('add_circle')}Buat Laporan Saya</a></div>
     </aside>
-    <details class="bg-light-primary text-light-on-primary lg:hidden">
+    <details class="sticky top-0 z-20 max-h-screen overflow-y-auto bg-light-primary text-light-on-primary lg:hidden">
       <summary class="flex cursor-pointer list-none items-center justify-between px-gutter-lg py-gutter-md">
         <span class="flex items-center gap-gutter-md">${logo()}<span class="font-headline text-title-md">Panel Admin</span></span>${icon('menu')}</summary>
       <nav class="flex flex-col gap-gutter-xs px-gutter-lg pb-gutter-lg">${nav}<a href="#/" class="flex items-center gap-gutter-md rounded px-gutter-md py-gutter-sm font-label text-label-lg hover:bg-white/10">${icon('home')}Kembali ke Beranda</a></nav>
