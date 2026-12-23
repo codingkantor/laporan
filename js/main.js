@@ -4,7 +4,7 @@ import { auth } from './firebase.js';
 import { USE_EMULATORS } from './config.js';
 import { state, setState, subscribe, isAdmin } from './state.js';
 import { route, start, renderNow, navigate } from './router.js';
-import { watchProfile, watchAdmins, watchUsers, setPetugasName } from './services/data.js';
+import { watchProfile, watchAdmins, watchUsers, setPetugasName, setUsersStatus } from './services/data.js';
 import { startQueue } from './services/uploads.js';
 import { syncNow } from './services/sync.js';
 import { html, mount } from './ui.js';
@@ -66,6 +66,16 @@ onAuthStateChanged(auth, (user) => {
 document.addEventListener('click', (e) => { const btn = e.target.closest('[data-sync]'); if (btn) syncNow(btn); });
 window.addEventListener('online', () => setState({ online: true }));
 window.addEventListener('offline', () => setState({ online: false }));
+
+// Admin (dari config/admins) yang statusnya belum disetujui disetujui otomatis:
+// tanda di Profil benar dan namanya masuk daftar "Kirim ke Petugas".
+let selfApproved = null;
+subscribe(() => {
+  const p = state.profile, uid = state.user?.uid;
+  if (!isAdmin() || !p?.fullName || p.status === 'disetujui' || selfApproved === uid) return;
+  selfApproved = uid;
+  setUsersStatus([uid], 'disetujui', uid, { [uid]: p.fullName }).catch((e) => console.error('Gagal menyetujui admin:', e));
+});
 
 // Badge "Persetujuan Petugas" di menu admin.
 let stopPending = null;

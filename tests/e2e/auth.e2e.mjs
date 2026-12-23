@@ -44,6 +44,12 @@ test('admin without approval status still reaches beranda', async () => {
   await ownerSet('config/admins', { uids: [uid] });
   await ownerSet(`users/${uid}`, { fullName: 'Admin Kantor', signature: 'data:image/png;base64,AA', status: 'menunggu' });
   await page.getByText('Halo, Admin Kantor').waitFor();
+  // Admin disetujui otomatis: masuk daftar "Kirim ke Petugas", dan Profil menandainya Admin (bukan Menunggu).
+  await waitDoc(`users/${uid}`, (d) => d.fields.status.stringValue === 'disetujui');
+  await waitDoc(`petugas/${uid}`, (d) => d.fields.nama?.stringValue === 'Admin Kantor');
+  await page.goto('http://127.0.0.1:5050/?emulator#/profil');
+  await page.locator('.chip-done', { hasText: 'Admin' }).waitFor();
+  assert.equal(await page.getByText('Menunggu', { exact: true }).count(), 0);
 });
 
 test('approved petugas can sign out from Profil', async () => {

@@ -18,8 +18,8 @@ export async function setup() {
 }
 
 // Service worker diblokir kecuali diminta: page.route (Apps Script palsu) tidak melihat permintaan lewat SW.
-export async function newPage(browser, { serviceWorkers = 'block' } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, serviceWorkers });
+export async function newPage(browser, { serviceWorkers = 'block', viewport = { width: 400, height: 860 } } = {}) {
+  const ctx = await browser.newContext({ viewport, serviceWorkers });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error('[pageerror]', e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.error('[console]', m.text()); });

@@ -10,9 +10,10 @@ import * as kegiatan from './step-kegiatan.js';
 import * as foto from './step-foto.js';
 import * as pratinjau from './step-pratinjau.js';
 
-// Langkah 3 dan 4 satu layar (mockup "3–4 / 4"): foto di atas, pratinjau PDF di bawah.
+// Langkah 3 dan 4 satu layar (mockup "3–4 / 4"): foto di atas, pratinjau PDF di bawah (di PC: kiri dan kanan).
+const sticky = 'lg:sticky lg:top-24 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto';
 const fotoPdf = {
-  view: (ctx) => html`${foto.view(ctx)}${pratinjau.view(ctx)}`,
+  view: (ctx) => html`<div class="flex min-w-0 flex-col gap-gutter-xl">${foto.view(ctx)}</div><div class="min-w-0 ${sticky}">${pratinjau.view(ctx)}</div>`,
   bind: (root, ctx) => { foto.bind(root, ctx); pratinjau.bind(root, ctx); },
   barAction: pratinjau.barAction,
 };
@@ -26,6 +27,9 @@ const STEPS = [
 
 // Isi laporan tanpa cap waktu, untuk membandingkan dua versi.
 const content = ({ createdAt, updatedAt, pdfUpdatedAt, ...rest }) => rest;
+
+// PC: editor dua kolom, pratinjau PDF ikut tampil di kanan pada langkah Identitas dan Kegiatan.
+const wide = matchMedia('(min-width: 1024px)');
 
 const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -59,7 +63,7 @@ export function mountEditor(el, reportId) {
       edited = dirty = true;
       if (report.status === 'selesai' && !keepStatus) report.status = 'draft';
       if (now) persist.flush(); else persist();
-      if (redraw) draw();
+      if (redraw) draw(); else refreshSide();
     },
     thumbs: new Map(), // photoId → object URL thumbnail
     redraw: () => draw(),
@@ -83,12 +87,15 @@ export function mountEditor(el, reportId) {
         <span class="font-label text-label-md ${i === step ? 'text-light-primary' : i < step ? 'text-light-success' : 'text-light-on-surface-variant'}">${t.label}</span></button>`)}
     </nav>`;
     const next = STEPS[step + 1];
-    const bar = html`<div class="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-md gap-gutter-sm border-t border-light-outline-variant bg-light-surface-container-lowest px-gutter-lg py-gutter-md">
+    const bar = html`<div class="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-md gap-gutter-sm lg:max-w-6xl border-t border-light-outline-variant bg-light-surface-container-lowest px-gutter-lg py-gutter-md">
       <button type="button" data-act="prev" class="btn-tonal">${step === 0 ? 'Simpan Draft' : 'Sebelumnya'}</button>
       ${s.mod?.barAction ? s.mod.barAction(ctx) : next ? html`<button type="button" data-act="next" class="btn-primary flex-1">Lanjut: ${next.label}${icon('arrow_forward', 'text-[20px]')}</button>` : ''}
     </div>`;
     const body = s.mod ? s.mod.view(ctx) : html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Langkah ${s.label} sedang disiapkan.</p>`;
-    mount(el, html`<div data-editor>${appPage(null, html`${tabs}<div data-step-body class="flex flex-col gap-gutter-xl">${body}</div>${bar}`,
+    const side = step < 2 && wide.matches ? html`<aside class="flex min-w-0 flex-col gap-gutter-md ${sticky}">
+      <h2 class="font-headline text-title-lg">Pratinjau Dokumen PDF A4</h2><div data-live-a4>${pratinjau.a4(report, state.profile)}</div></aside>` : '';
+    const cols = step >= 2 ? body : html`<div class="flex min-w-0 flex-col gap-gutter-xl">${body}</div>${side}`;
+    mount(el, html`<div data-editor>${appPage(null, html`${tabs}<div data-step-body class="flex flex-col gap-gutter-xl lg:grid lg:grid-cols-2 lg:items-start">${cols}</div>${bar}`,
       { title: s.title, subtitle, back: '#/', step: step >= 2 ? '3–4 / 4' : `${step + 1} / ${STEPS.length}` })}</div>`);
     const root = el.querySelector('[data-editor]');
     on(root, 'click', '[data-goto]', (e, t) => ctx.goto(Number(t.dataset.goto)));
@@ -99,7 +106,18 @@ export function mountEditor(el, reportId) {
       toast('Draft tersimpan di perangkat.');
     });
     s.mod?.bind(root, ctx);
+    const live = root.querySelector('[data-live-a4]');
+    if (live) foto.loadThumbs(live, ctx);
   }
+
+  const refreshSide = debounce(() => {
+    const live = el.querySelector('[data-live-a4]');
+    if (!live || !report) return;
+    live.innerHTML = String(pratinjau.a4(report, state.profile));
+    foto.loadThumbs(live, ctx);
+  }, 400);
+  const onWide = () => { if (report) draw(); };
+  wide.addEventListener('change', onWide);
 
   const stops = [
     watchReport(reportId, (r) => {
@@ -144,5 +162,6 @@ export function mountEditor(el, reportId) {
     window.removeEventListener('lj-ocr', onOcr);
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('pagehide', flush);
+    wide.removeEventListener('change', onWide);
   };
 }
