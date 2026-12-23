@@ -12,8 +12,9 @@ export function route(pattern, render, opts = {}) {
 
 export const navigate = (path) => { if (location.hash !== `#${path}`) location.hash = path; else renderNow(true); };
 
-function guard(r) {
-  if (!state.ready || (state.user && state.profile === undefined)) return 'loading';
+// Halaman admin menunggu daftar admin terbaca, agar admin yang memuat ulang tidak terlempar ke Beranda.
+export function guard(r) {
+  if (!state.ready || (state.user && (state.profile === undefined || !state.adminsLoaded))) return 'loading';
   if (r.public) return null;
   if (!state.user) return '/login';
   const p = state.profile;

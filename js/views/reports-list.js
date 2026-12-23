@@ -3,7 +3,7 @@ import { html, icon, mount, on, toast, confirmDialog, downloadBlob } from '../ui
 import { state } from '../state.js';
 import { formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas, judulLaporan } from '../lib/text.js';
-import { pdfFileName } from '../lib/filename.js';
+import { pdfFileName, JENIS } from '../lib/filename.js';
 import { watchMyReports, deleteReport } from '../services/data.js';
 import { callGateway } from '../services/gateway.js';
 import { allItems } from '../services/idb.js';
@@ -11,7 +11,7 @@ import { purgeReport, pendingDeletesFor, getPdfBlob } from '../services/uploads.
 import { appPage } from './layout.js';
 import { copyToMine, sendToPetugas } from './report-share.js';
 
-export const JENIS = { translok: 'Translok', perjadin: 'Perjalanan Dinas' };
+export { JENIS };
 export const reportTitle = judulLaporan;
 
 // Jumlah item antrean foto/PDF per laporan, untuk ikon sinkron.

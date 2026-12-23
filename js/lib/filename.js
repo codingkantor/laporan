@@ -1,7 +1,5 @@
-import { BULAN } from './dates.js';
-
 const SINGKAT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const JENIS = { translok: 'Translok', perjadin: 'Perjalanan Dinas' };
+export const JENIS = { translok: 'Translok', perjadin: 'Perjalanan Dinas' };
 
 const clean = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -18,9 +16,4 @@ function rentangSingkat(start, end) {
 export function pdfFileName(r) {
   return [clean(r.userName), JENIS[r.jenis] || '', clean(r.namaSurvei),
     rentangSingkat(r.tanggalMulai, r.tanggalSelesai)].join(' - ') + '.pdf';
-}
-
-export function pdfFolderPath(tanggalMulai) {
-  const [y, m] = tanggalMulai.split('-');
-  return ['Lapor Jejak', 'PDF', y, `${m} - ${BULAN[m - 1]}`];
 }

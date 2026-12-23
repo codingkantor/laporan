@@ -1,7 +1,7 @@
 // Service worker Lapor Jejak: aplikasi tetap terbuka tanpa sinyal (blueprint §5).
 // File aplikasi disimpan saat pemasangan, lalu disajikan dari cache sambil diperbarui di latar
 // (deploy baru terpakai pada pembukaan berikutnya, atau lewat tombol sinkron). Naikkan versi setiap deploy.
-const CACHE_VERSION = '1.1.3'; // sama dengan js/version.js dan version.json
+const CACHE_VERSION = '1.1.4'; // sama dengan js/version.js dan version.json
 const APP_CACHE = `lj-app-${CACHE_VERSION}`;
 
 // Setiap file yang dimuat browser wajib ada di sini (diperiksa tests/sw.test.js).
@@ -37,6 +37,7 @@ const FILES = [
   'js/services/idb.js',
   'js/services/images.js',
   'js/services/pdf.js',
+  'js/services/session.js',
   'js/services/sync.js',
   'js/services/uploads.js',
   'js/state.js',

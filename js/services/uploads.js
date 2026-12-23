@@ -5,6 +5,11 @@ import { compressImage } from './images.js';
 import { callGateway, blobToBase64, base64ToBlob } from './gateway.js';
 import { getReport, setDriveFile, setPdfFile } from './data.js';
 import { setState } from '../state.js';
+import { auth } from '../firebase.js';
+
+// Item antrean ditandai pemiliknya: di perangkat bersama, antrean petugas lain tidak dikirim dengan akun yang salah.
+const mine = (i) => !i.uid || i.uid === auth.currentUser?.uid;
+const enqueue = (item) => idb.enqueue({ uid: auth.currentUser?.uid, ...item });
 
 const newId = () => (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^\w-]/g, '');
 
@@ -13,7 +18,7 @@ export async function addPhoto(reportId, file) {
   const { blob, width, height } = await compressImage(file);
   const id = newId();
   await idb.putPhoto({ id, reportId, blob, width, height });
-  await idb.enqueue({ id: `photo:${id}`, kind: 'photo', reportId, ref: id });
+  await enqueue({ id: `photo:${id}`, kind: 'photo', reportId, ref: id });
   kick();
   return { id, width, height };
 }
@@ -21,20 +26,20 @@ export async function addPhoto(reportId, file) {
 export async function queuePdf(report, blob, fileName) {
   const ref = `pdf:${report.id}`;
   await idb.putPhoto({ id: ref, reportId: report.id, blob });
-  await idb.enqueue({ id: ref, kind: 'pdf', reportId: report.id, ref, fileName, tanggalMulai: report.tanggalMulai });
+  await enqueue({ id: ref, kind: 'pdf', reportId: report.id, ref, fileName, tanggalMulai: report.tanggalMulai });
   kick();
 }
 
 export async function queueOcr(reportId, blob) {
   const ref = `ocr:${reportId}`;
   await idb.putPhoto({ id: ref, reportId, blob });
-  await idb.enqueue({ id: ref, kind: 'ocr', reportId, ref });
+  await enqueue({ id: ref, kind: 'ocr', reportId, ref });
   kick();
 }
 
 export async function queueDeleteFiles(reportId, driveFileIds) {
   if (!driveFileIds.length) return;
-  await idb.enqueue({ id: `delete:${newId()}`, kind: 'delete', reportId, driveFileIds });
+  await enqueue({ id: `delete:${newId()}`, kind: 'delete', reportId, driveFileIds });
   kick();
 }
 
@@ -82,10 +87,6 @@ export async function getImage(reportId, photoId, driveFileId) {
   return rec;
 }
 
-export async function pendingFor(reportId) {
-  return (await idb.allItems()).filter((i) => i.reportId === reportId && (i.kind === 'photo' || i.kind === 'pdf'));
-}
-
 // ── Penanganan item ────────────────────────────────────────────────────
 const handlers = {
   async photo(item) {
@@ -106,6 +107,9 @@ const handlers = {
     });
     await setPdfFile(item.reportId, driveFileId);
     await idb.deletePhoto(item.ref);
+    // Laporan sudah utuh di Drive: salinan foto yang sudah terunggah tidak perlu memenuhi memori HP lagi
+    // (bila perlu, diambil ulang dari Drive lewat getImage).
+    for (const ph of await idb.photosOf(item.reportId)) if (ph.driveFileId) await idb.deletePhoto(ph.id);
   },
   async ocr(item) {
     const p = await idb.getPhoto(item.ref);
@@ -129,7 +133,7 @@ export async function runQueue() {
   try {
     do {
       again = false;
-      if (navigator.onLine) await processQueue({ store: idb, handlers });
+      if (navigator.onLine) await processQueue({ store: { ...idb, dueItems: async (now) => (await idb.dueItems(now)).filter(mine) }, handlers });
     } while (again);
   } catch (e) {
     console.error('Antrean gagal:', e);
@@ -141,7 +145,7 @@ export async function runQueue() {
 
 export async function refreshCount() {
   const items = await idb.allItems();
-  setState({ pendingUploads: items.filter((i) => i.kind === 'photo' || i.kind === 'pdf').length });
+  setState({ pendingUploads: items.filter((i) => mine(i) && (i.kind === 'photo' || i.kind === 'pdf')).length });
   window.dispatchEvent(new CustomEvent('lj-queue'));
 }
 

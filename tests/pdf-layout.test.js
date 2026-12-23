@@ -35,3 +35,10 @@ test('pageRule: pendataan starts a page; transport starts a page and leaves the 
   assert.deepEqual(pageRule(desa, { judul: 'dokumentasi transport perjalanan ke Desa A' }), { newPage: true, blankAfter: true });
   assert.deepEqual(pageRule({ desaId: null, judul: 'Bagian Tambahan (Transport)', custom: true }, { judul: '' }), { newPage: true, blankAfter: true });
 });
+
+test('fitBox keeps the aspect ratio and centers inside the box', async () => {
+  const { fitBox } = await import('../js/lib/pdf-layout.js');
+  assert.deepEqual(fitBox(400, 100, 40, 20), { w: 40, h: 10, x: 0, y: 5 });   // lebar: penuh lebar, tengah vertikal
+  assert.deepEqual(fitBox(100, 100, 40, 20), { w: 20, h: 20, x: 10, y: 0 });  // persegi: penuh tinggi, tengah horizontal
+  assert.deepEqual(fitBox(0, 0, 40, 20), { w: 40, h: 20, x: 0, y: 0 });       // ukuran tidak diketahui
+});

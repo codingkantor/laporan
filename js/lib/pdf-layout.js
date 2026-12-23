@@ -36,3 +36,11 @@ export function pageRule(section, group) {
   if (section.custom || j.startsWith('dokumentasi transport')) return { newPage: true, blankAfter: true };
   return { newPage: j.startsWith('kegiatan pendataan'), blankAfter: false };
 }
+
+// Gambar (iw×ih) dimuat ke kotak bw×bh tanpa mengubah perbandingan sisi, di tengah kotak.
+export function fitBox(iw, ih, bw, bh) {
+  if (!iw || !ih) return { w: bw, h: bh, x: 0, y: 0 };
+  const k = Math.min(bw / iw, bh / ih);
+  const w = iw * k, h = ih * k;
+  return { w, h, x: (bw - w) / 2, y: (bh - h) / 2 };
+}

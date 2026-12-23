@@ -2,7 +2,7 @@
 // deps = { jsPDF, autoTable } diinjeksi: di browser dari js/vendor (UMD), di tes dari node_modules.
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
-import { buildKegiatanBody, photoRows, pageRule } from '../lib/pdf-layout.js';
+import { buildKegiatanBody, photoRows, pageRule, fitBox } from '../lib/pdf-layout.js';
 
 const PAGE_W = 210, PAGE_H = 297, M = 20, CONTENT_W = PAGE_W - 2 * M, BOTTOM = PAGE_H - M;
 const LINE = { lineColor: [0, 0, 0], lineWidth: 0.2 };
@@ -54,7 +54,12 @@ export function generatePdf(report, profile, images, { jsPDF, autoTable }) {
   doc.text(`${report.kotaTtd || 'Namrole'}, ${report.tanggalTtd ? formatTanggal(report.tanggalTtd) : ''}`, cx, y, { align: 'center' });
   doc.text('Yang Melakukan Perjalanan', cx, y + 5, { align: 'center' });
   if (profile?.signature) {
-    try { doc.addImage(profile.signature, imgFormat(profile.signature), cx - 20, y + 8, 40, 20); } catch { /* tanda tangan rusak: lewati */ }
+    try {
+      // Kotak 40×20 mm, perbandingan sisi tanda tangan dijaga (tidak melebar/memanjang).
+      const { width, height } = doc.getImageProperties(profile.signature);
+      const b = fitBox(width, height, 40, 20);
+      doc.addImage(profile.signature, imgFormat(profile.signature), cx - 20 + b.x, y + 8 + b.y, b.w, b.h);
+    } catch { /* tanda tangan rusak: lewati */ }
   }
   doc.text(profile?.fullName || report.userName || '', cx, y + 34, { align: 'center' });
 

@@ -25,9 +25,7 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var handler = ACTIONS[body.action];
     if (!handler) fail('BAD_REQUEST', 'Aksi tidak dikenal');
-    var uid = verify(body.idToken);
-    var ctx = { uid: uid, token: body.idToken };
-    requireApproved(ctx);
+    var ctx = checkCaller(body.idToken);
     var out = handler(body, ctx);
     out.ok = true;
     return json(out);
@@ -48,6 +46,21 @@ function verify(idToken) {
   var users = JSON.parse(res.getContentText()).users;
   if (!users || !users.length) fail('UNAUTHENTICATED', 'Pengguna tidak ditemukan');
   return users[0].localId;
+}
+
+// Identitas + status disetujui disimpan 10 menit per token: tiap permintaan cukup 1 panggilan (baca laporan),
+// bukan 4. Akun yang dinonaktifkan admin paling lambat 10 menit kemudian tertolak.
+function checkCaller(idToken) {
+  if (!idToken) fail('UNAUTHENTICATED', 'Token tidak ada');
+  var cache = CacheService.getScriptCache();
+  var key = 'c:' + Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken)
+    .map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join('');
+  var hit = cache.get(key);
+  if (hit) { var c = JSON.parse(hit); return { uid: c.uid, admin: c.admin, token: idToken }; }
+  var ctx = { uid: verify(idToken), token: idToken };
+  requireApproved(ctx);
+  cache.put(key, JSON.stringify({ uid: ctx.uid, admin: !!ctx.admin }), 600);
+  return ctx;
 }
 
 function fsGet(path, token) {
