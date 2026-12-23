@@ -55,7 +55,7 @@ test('missing photo image is skipped, not thrown', () => {
   assert.doesNotThrow(() => generatePdf(tenDayReport(), { fullName: 'A', signature: '' }, new Map(), deps));
 });
 
-test('pendataan and transport photos start new pages; transport leaves the rest of its page blank', async () => {
+test('each desa section and transport photos start new pages; transport leaves the rest of its page blank', async () => {
   const profile = { fullName: 'A', signature: '' };
   const pages = async (r) => pageCount(Buffer.from(await generatePdf(r, profile, images, deps).arrayBuffer()).toString('latin1'));
   const base = tenDayReport();
@@ -70,8 +70,8 @@ test('pendataan and transport photos start new pages; transport leaves the rest 
     { desaId: null, judul: 'Bagian Tambahan (Transport)', custom: true, groups: [g('', 'p1b')] },
     { desaId: null, judul: 'Lain-lain', custom: false, groups: [g('Foto lain', 'p1c')] },
   ];
-  // Sampai | Pendataan | Transport (sisa kosong) | Waewali | Tambahan Transport (sisa kosong) | Lain-lain
-  assert.equal(await pages(r) - before, 6);
+  // Leksula: Sampai + Pendataan | Transport (sisa kosong) | Waewali | Tambahan Transport (sisa kosong) | Lain-lain
+  assert.equal(await pages(r) - before, 5);
 });
 
 test('signature keeps its aspect ratio inside the 40x20 mm box', async () => {
