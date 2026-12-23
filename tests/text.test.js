@@ -76,3 +76,13 @@ test('shiftJam moves later rows and clamps within the day', async () => {
   assert.equal(early.clamped, true);
   assert.equal(shiftJam(rows, 1, 5).clamped, false);
 });
+
+test('judulLaporan adds "Tahun YYYY" from kegiatan, else from tanggal mulai, never twice', async () => {
+  const { judulLaporan } = await import('../js/lib/text.js');
+  assert.equal(judulLaporan({ namaSurvei: 'Survei Biaya Hidup', kegiatan: 'Pendataan Survei Biaya Hidup Tahun 2026', tanggalMulai: '2027-01-02' }), 'Survei Biaya Hidup Tahun 2026');
+  assert.equal(judulLaporan({ namaSurvei: 'KSA', kegiatan: 'KSA', tanggalMulai: '2026-12-14' }), 'KSA Tahun 2026');
+  assert.equal(judulLaporan({ namaSurvei: 'SBH Tahun 2025', kegiatan: '', tanggalMulai: '2026-12-14' }), 'SBH Tahun 2025');
+  assert.equal(judulLaporan({ namaSurvei: '', kegiatan: 'Melakukan Pendataan KSA Tahun 2026', tanggalMulai: '' }), 'Melakukan Pendataan KSA Tahun 2026');
+  assert.equal(judulLaporan({ namaSurvei: 'KSA', kegiatan: '', tanggalMulai: '' }), 'KSA');
+  assert.equal(judulLaporan({ namaSurvei: '', kegiatan: '', tanggalMulai: '2026-12-14' }), 'Laporan tanpa judul');
+});
