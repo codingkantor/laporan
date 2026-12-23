@@ -5,7 +5,7 @@ import { state } from '../state.js';
 import { validateReport } from '../lib/report-model.js';
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
-import { buildKegiatanBody, photoRows, pageRule, sectionNewPage } from '../lib/pdf-layout.js';
+import { KOLOM_KEGIATAN, buildKegiatanBody, photoRows, pageRule, sectionNewPage } from '../lib/pdf-layout.js';
 import { pdfFileName } from '../lib/filename.js';
 import { generatePdf } from '../services/pdf.js';
 import { getImage, queuePdf } from '../services/uploads.js';
@@ -27,7 +27,8 @@ export function a4(r, profile) {
   return html`<div class="flex flex-col gap-gutter-md overflow-x-auto bg-white p-gutter-lg text-[12px] leading-snug text-black shadow" style="font-family:'Times New Roman',Times,serif">
     <h3 class="text-center text-[15px] font-bold">LAPORAN PERJALANAN DINAS</h3>
     <table><tbody>${ident.map(([k, v]) => html`<tr><td class="w-32 align-top">${k}</td><td class="w-3 align-top">:</td><td>${v}</td></tr>`)}</tbody></table>
-    <table class="w-full border-collapse">
+    <table class="w-full table-fixed border-collapse">
+      <colgroup>${KOLOM_KEGIATAN.map((mm) => html`<col style="width:${(mm / 1.7).toFixed(1)}%">`)}</colgroup>
       <thead class="text-center font-bold"><tr>${['No', 'Hari/Tanggal', 'Jam', 'Kegiatan', 'Hasil Kegiatan'].map((h) => html`<th class="border border-black p-1">${h}</th>`)}</tr>
         <tr class="font-normal">${[1, 2, 3, 4, 5].map((n) => html`<td class="border border-black p-1">(${n})</td>`)}</tr></thead>
       <tbody>${body.length ? body.map((row) => html`<tr>${row.map(cell)}</tr>`)

@@ -58,6 +58,9 @@ test('PC: editor dua kolom, pratinjau PDF di kanan sejak langkah Identitas', asy
   const field = await page.locator('[data-field=nomorSurat]').boundingBox();
   const pv = await preview.boundingBox();
   assert.ok(pv.x > field.x + field.width, `pratinjau di kanan isian: ${JSON.stringify({ field, pv })}`);
+  // Lebar kolom tabel kegiatan di pratinjau mengikuti PDF: 8 : 26 : 23 : 53 : 60 mm.
+  const w = await page.locator('[data-live-a4] thead tr').first().evaluate((tr) => [...tr.children].map((th) => th.getBoundingClientRect().width / tr.getBoundingClientRect().width));
+  [8, 26, 23, 53, 60].forEach((mm, i) => assert.ok(Math.abs(w[i] - mm / 170) < 0.01, `kolom ${i + 1}: ${w.map((x) => x.toFixed(3))}`));
 });
 
 test('HP: kotak isian minimal 16px agar tidak zoom saat mengetik', async () => {

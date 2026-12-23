@@ -99,3 +99,10 @@ test('signature keeps its aspect ratio inside the 40x20 mm box', async () => {
   assert.equal(Math.round(sig[4]), 40);
   assert.equal(Math.round(sig[5]), 10);
 });
+
+test('kegiatan table: slim Hari/Tanggal and Jam columns, widths fill the 170 mm content width', () => {
+  let cols;
+  const spy = (doc, opts) => { if (opts.head?.[0]?.[1] === 'Hari/Tanggal') cols = opts.columnStyles; return autoTable(doc, opts); };
+  generatePdf(tenDayReport(), { fullName: 'A' }, images, { jsPDF, autoTable: spy });
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => cols[i].cellWidth), [8, 26, 23, 53, 60]);
+});

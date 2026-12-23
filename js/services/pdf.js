@@ -2,7 +2,7 @@
 // deps = { jsPDF, autoTable } diinjeksi: di browser dari js/vendor (UMD), di tes dari node_modules.
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
-import { buildKegiatanBody, photoRows, pageRule, sectionNewPage, fitBox } from '../lib/pdf-layout.js';
+import { KOLOM_KEGIATAN, buildKegiatanBody, photoRows, pageRule, sectionNewPage, fitBox } from '../lib/pdf-layout.js';
 
 const PAGE_W = 210, PAGE_H = 297, M = 20, CONTENT_W = PAGE_W - 2 * M, BOTTOM = PAGE_H - M;
 const LINE = { lineColor: [0, 0, 0], lineWidth: 0.2 };
@@ -38,7 +38,7 @@ export function generatePdf(report, profile, images, { jsPDF, autoTable }) {
     showHead: 'everyPage', rowPageBreak: 'avoid',
     styles: { font: 'times', fontSize: 10, cellPadding: 1.5, textColor: 0, valign: 'top', ...LINE },
     headStyles: { fillColor: false, textColor: 0, fontStyle: 'bold', halign: 'center', valign: 'middle', ...LINE },
-    columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 30 }, 2: { cellWidth: 26 }, 3: { cellWidth: 45 } },
+    columnStyles: { ...KOLOM_KEGIATAN.map((cellWidth) => ({ cellWidth })), 0: { cellWidth: KOLOM_KEGIATAN[0], halign: 'center' } },
     head: [['No', 'Hari/Tanggal', 'Jam', 'Kegiatan', 'Hasil Kegiatan'],
       [{ content: '(1)', styles: { fontStyle: 'normal' } }, { content: '(2)', styles: { fontStyle: 'normal' } },
         { content: '(3)', styles: { fontStyle: 'normal' } }, { content: '(4)', styles: { fontStyle: 'normal' } },

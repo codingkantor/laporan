@@ -2,6 +2,9 @@
 import { formatHariTanggal } from './dates.js';
 import { formatJam } from './text.js';
 
+// Lebar kolom tabel kegiatan (mm, total 170 = lebar isi A4): No, Hari/Tanggal, Jam, Kegiatan, Hasil Kegiatan.
+export const KOLOM_KEGIATAN = [8, 26, 23, 53, 60];
+
 // Baris tabel kegiatan untuk jspdf-autotable. Kolom No & Hari/Tanggal di-merge per hari;
 // hari tanpa kegiatan dilewati dan nomor tetap berurutan.
 export function buildKegiatanBody(days) {
