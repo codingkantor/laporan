@@ -25,13 +25,13 @@ const KINDS = {
   },
   template: {
     coll: 'activityTemplates', href: '#/admin/template', title: 'Template Kegiatan', noun: 'Template', ordered: true,
-    hint: 'Gunakan {desa}, {kecamatan}, dan {survei}; diganti otomatis saat dipilih petugas.',
+    hint: 'Gunakan {desa}, {kecamatan}, {survei}, serta {desaBerikut} dan {kecamatanBerikut} (desa hari berikutnya); diganti otomatis saat dipilih petugas.',
     row: (t) => html`<td class="p-gutter-md"><div class="font-label text-label-lg">${t.kegiatan}</div><div class="text-body-sm text-light-on-surface-variant">Hasil: ${t.hasil || '–'}</div></td>`,
     head: ['Kegiatan → Hasil'],
     form: (t) => html`
       <label class="flex flex-col"><span class="field-label">Kegiatan</span><textarea class="field" rows="2" name="kegiatan" required>${t?.kegiatan || ''}</textarea></label>
       <label class="flex flex-col"><span class="field-label">Hasil kegiatan</span><textarea class="field" rows="3" name="hasil">${t?.hasil || ''}</textarea></label>
-      <p class="text-body-sm text-light-on-surface-variant">Placeholder: {desa}, {kecamatan}, {survei}</p>`,
+      <p class="text-body-sm text-light-on-surface-variant">Placeholder: {desa}, {kecamatan}, {survei}, {desaBerikut} (desa hari berikutnya), {kecamatanBerikut}</p>`,
     read: (fd) => ({ kegiatan: fd.get('kegiatan').trim(), hasil: fd.get('hasil') }),
     seed: () => SEED_TEMPLATES,
   },

@@ -7,7 +7,7 @@ export const SEED_TEMPLATES = [
   ['Pengenalan Wilayah SLS', 'Melakukan penelusuran wilayah SLS guna memastikan tempat tugas.'],
   ['Melakukan Pencacahan di Desa {desa}', 'Berhasil melakukan pendataan {survei} sebanyak  responden'],
   ['Istirahat', ''],
-  ['Perjalanan dari Desa {desa} ke Desa ', 'Perjalanan dilakukan menggunakan '],
+  ['Perjalanan dari Desa {desa} ke Desa {desaBerikut}', 'Perjalanan dilakukan menggunakan '],
   ['Melapor ke BPS dan berkoordinasi dengan PML', 'Melapor bahwa telah melakukan pendataan {survei} dan berkoordinasi dengan PML di kantor BPS Kabupaten Buru Selatan'],
   ['Membuat Laporan Perjalanan Dinas', 'Laporan Perjalanan Dinas {survei} telah selesai dibuat'],
 ].map(([kegiatan, hasil], i) => ({ kegiatan, hasil, urutan: i + 1 }));

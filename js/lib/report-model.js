@@ -100,6 +100,13 @@ export function applySuratTugas(report, parsed, matchedDesa, { onlyEmpty = false
 }
 
 // Desa tiap hari harus salah satu Tempat Tugas; yang kosong/terhapus mengikuti hari sebelumnya.
+// Desa tujuan perjalanan: hari berikutnya pertama yang desanya lain dari hari i (untuk {desaBerikut}).
+export function nextDesa(report, i) {
+  const here = report.days[i]?.desaId;
+  const d = report.days.slice(i + 1).find((x) => x.desaId && x.desaId !== here);
+  return (d && report.tempatTugas.find((t) => t.desaId === d.desaId)) || null;
+}
+
 export function fillDayDesa(days, tempatTugas) {
   const ids = new Set(tempatTugas.map((t) => t.desaId));
   let prev = tempatTugas[0]?.desaId ?? null;

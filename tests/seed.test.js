@@ -26,3 +26,7 @@ test('seed desa: 81 desa in 6 kecamatan with unique 10-digit ids', () => {
   assert.equal(new Set(d.map((x) => x.id)).size, 81);
   assert.ok(d.every((x) => /^8109\d{6}$/.test(x.id)));
 });
+
+test('perjalanan template points to the next day desa', () => {
+  assert.ok(SEED_TEMPLATES.some((t) => t.kegiatan === 'Perjalanan dari Desa {desa} ke Desa {desaBerikut}'));
+});

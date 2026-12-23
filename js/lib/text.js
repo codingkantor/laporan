@@ -17,7 +17,7 @@ export function formatTempatTugas(list) {
 }
 
 export function fillPlaceholders(text, vars) {
-  return text.replace(/\{(desa|kecamatan|survei)\}/g, (m, key) => vars[key] ?? m);
+  return text.replace(/\{(desaBerikut|kecamatanBerikut|desa|kecamatan|survei)\}/g, (m, key) => vars[key] ?? m);
 }
 
 export function formatJam(mulai, selesai) {

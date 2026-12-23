@@ -1,6 +1,7 @@
 // Langkah 2: Kegiatan Harian, satu kartu per tanggal (blueprint §7.2 Langkah 2; mockup buat_laporan_kegiatan_harian).
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatHariTanggal } from '../lib/dates.js';
+import { nextDesa } from '../lib/report-model.js';
 import { fillPlaceholders, nextJamMulai, chainJam, shiftJam } from '../lib/text.js';
 
 const iconBtn = (attrs, ic, label, extra = '') => html`<button type="button" ${attrs} aria-label="${label}" title="${label}"
@@ -79,7 +80,8 @@ async function pickTemplates(ctx, i) {
   const r = ctx.report;
   const d = r.tempatTugas.find((t) => t.desaId === r.days[i].desaId);
   // Placeholder tanpa nilai dibiarkan apa adanya, jadi petugas melihat bagian yang perlu diisi.
-  const vars = { desa: d?.desa, kecamatan: d?.kecamatan, survei: r.namaSurvei || undefined };
+  const n = nextDesa(r, i);
+  const vars = { desa: d?.desa, kecamatan: d?.kecamatan, desaBerikut: n?.desa, kecamatanBerikut: n?.kecamatan, survei: r.namaSurvei || undefined };
   const filled = list.map((t) => ({ kegiatan: fillPlaceholders(t.kegiatan, vars), hasil: fillPlaceholders(t.hasil || '', vars) }));
   const fd = await formDialog('Pilih dari Template', html`<div class="flex max-h-[60vh] flex-col gap-gutter-sm overflow-y-auto">
     <p class="font-body text-body-sm text-light-on-surface-variant">Centang satu atau beberapa; teks tetap bisa diedit setelah ditambahkan.</p>

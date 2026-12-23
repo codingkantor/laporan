@@ -135,3 +135,22 @@ test('sameContent ignores key order, not values', () => {
   assert.equal(sameContent({ a: 1, b: [{ x: 1, y: 2 }] }, { b: [{ y: 2, x: 1 }], a: 1 }), true);
   assert.equal(sameContent({ a: 1, b: [1, 2] }, { a: 1, b: [2, 1] }), false);
 });
+
+test('nextDesa: first later day with a different desa', async () => {
+  const { nextDesa } = await import('../js/lib/report-model.js');
+  const r = {
+    tempatTugas: [{ desaId: 'a', desa: 'Waelikut', kecamatan: 'Waesama' }, { desaId: 'b', desa: 'Waemasing', kecamatan: 'Waesama' }],
+    days: [{ desaId: 'a' }, { desaId: 'a' }, { desaId: 'b' }, { desaId: null }],
+  };
+  assert.deepEqual(nextDesa(r, 0), { desaId: 'b', desa: 'Waemasing', kecamatan: 'Waesama' });
+  assert.deepEqual(nextDesa(r, 1).desa, 'Waemasing');
+  assert.equal(nextDesa(r, 2), null, 'later day without desa does not count');
+  assert.equal(nextDesa(r, 3), null, 'last day');
+});
+
+test('fillPlaceholders knows {desaBerikut} and {kecamatanBerikut}', async () => {
+  const { fillPlaceholders } = await import('../js/lib/text.js');
+  assert.equal(fillPlaceholders('Perjalanan dari Desa {desa} ke Desa {desaBerikut} ({kecamatanBerikut})', { desa: 'A', desaBerikut: 'B', kecamatanBerikut: 'K' }),
+    'Perjalanan dari Desa A ke Desa B (K)');
+  assert.equal(fillPlaceholders('ke Desa {desaBerikut}', {}), 'ke Desa {desaBerikut}');
+});
