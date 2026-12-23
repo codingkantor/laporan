@@ -1,7 +1,7 @@
 // Langkah 2: Kegiatan Harian, satu kartu per tanggal (blueprint §7.2 Langkah 2; mockup buat_laporan_kegiatan_harian).
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatHariTanggal } from '../lib/dates.js';
-import { fillPlaceholders, nextJamMulai } from '../lib/text.js';
+import { fillPlaceholders, nextJamMulai, chainJam, shiftJam } from '../lib/text.js';
 
 const iconBtn = (attrs, ic, label, extra = '') => html`<button type="button" ${attrs} aria-label="${label}" title="${label}"
   class="rounded p-1.5 hover:bg-light-surface-container disabled:opacity-30 ${extra}">${icon(ic, 'text-[20px]')}</button>`;
@@ -92,7 +92,32 @@ async function pickTemplates(ctx, i) {
   if (picked.length) addRows(ctx, i, picked);
 }
 
+// Jam selesai selesai diisi (saat keluar dari kolom, bukan tiap ketikan): sambungkan ke baris berikutnya.
+async function chainNext(root, ctx, t) {
+  const { i, j } = pos(t);
+  const old = t.dataset.old ?? '';
+  delete t.dataset.old;
+  const rows = ctx.report.days[i].rows;
+  const now = rows[j]?.jamSelesai;
+  const res = chainJam(rows, j, old);
+  if (res.action === 'fill') {
+    ctx.change((r) => { r.days[i].rows[j + 1].jamMulai = now; });
+    const next = root.querySelector(`[data-day="${i}"] [data-row="${j + 1}"] [data-k=jamMulai]`);
+    if (next) next.value = now;
+  } else if (res.action === 'ask') {
+    const m = res.menit;
+    const yes = await confirmDialog(`Jam selesai kegiatan ${j + 1} berubah ${old} → ${now}. Geser jam kegiatan berikutnya di hari ini?`,
+      { ok: `Geser (${m > 0 ? '+' : ''}${m} menit)`, cancel: 'Tidak' });
+    if (!yes) return;
+    let clamped = false;
+    ctx.change((r) => { ({ rows: r.days[i].rows, clamped } = shiftJam(r.days[i].rows, j + 1, m)); }, { redraw: true });
+    if (clamped) toast('Sebagian jam melewati batas hari dan dibatasi 00:00–23:59. Periksa kembali.', 'error');
+  }
+}
+
 export function bind(root, ctx) {
+  on(root, 'focusin', '[data-k=jamSelesai]', (e, t) => { t.dataset.old = t.value; });
+  on(root, 'focusout', '[data-k=jamSelesai]', (e, t) => chainNext(root, ctx, t));
   on(root, 'input', '[data-k]', (e, t) => {
     const { i, j } = pos(t);
     ctx.change((r) => { r.days[i].rows[j][t.dataset.k] = t.value; });

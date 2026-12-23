@@ -126,3 +126,32 @@ test('online OCR: review dialog marks unread fields, "Pakai" fills the form', as
   await p2.getByText('Desa Mngeswaen (Fena Fafan)').waitFor();
   assert.equal(await p2.locator('[data-date=mulai]').inputValue(), '2026-10-26');
 });
+
+test('jam mulai follows previous jam selesai; changing it later offers to shift', async () => {
+  await page.goto(`http://127.0.0.1:5050/?emulator#/laporan/${reportId}/edit`);
+  await page.getByText('Isi Otomatis dari Surat Tugas').waitFor();
+  await page.locator('[data-goto="1"]').click();
+  const day = page.locator('[data-day="1"]');
+  await day.getByRole('button', { name: 'Tambah Baris' }).click();
+  await day.getByRole('button', { name: 'Tambah Baris' }).click();
+  const row = (j, k) => day.locator(`[data-row="${j}"] [data-k=${k}]`);
+  await row(1, 'jamMulai').fill('');
+  await row(0, 'jamSelesai').fill('09:28');
+  await row(0, 'jamSelesai').blur();
+  assert.equal(await row(1, 'jamMulai').inputValue(), '09:28');
+
+  await row(1, 'jamSelesai').fill('10:00');
+  await row(1, 'jamSelesai').blur();
+  await row(0, 'jamSelesai').fill('09:45');
+  await row(0, 'jamSelesai').blur();
+  const dlg = page.locator('dialog');
+  await dlg.getByText('Jam selesai kegiatan 1 berubah 09:28 → 09:45').waitFor();
+  await dlg.getByRole('button', { name: 'Geser (+17 menit)' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-day="1"] [data-row="1"] [data-k=jamSelesai]')?.value === '10:17');
+  assert.equal(await row(1, 'jamMulai').inputValue(), '09:45');
+
+  await row(0, 'jamSelesai').fill('09:50');
+  await row(0, 'jamSelesai').blur();
+  await dlg.getByRole('button', { name: 'Tidak' }).click();
+  assert.equal(await row(1, 'jamMulai').inputValue(), '09:45');
+});

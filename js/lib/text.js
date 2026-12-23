@@ -29,6 +29,34 @@ export function nextJamMulai(rows) {
   return rows.length ? rows[rows.length - 1].jamSelesai : '08:00';
 }
 
+const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const fromMin = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+
+// Jam selesai baris j berubah dari oldSelesai: 'fill' = isi jam mulai baris berikutnya,
+// 'ask' = baris sesudahnya sudah berjam, tanyakan geser sebesar menit.
+export function chainJam(rows, j, oldSelesai) {
+  const now = rows[j]?.jamSelesai, next = rows[j + 1];
+  if (!next || !now || now === oldSelesai) return { action: 'none' };
+  if (!next.jamMulai) return { action: 'fill' };
+  if (!oldSelesai) return { action: 'none' };
+  const laterTimed = next.jamSelesai || rows.slice(j + 2).some((r) => r.jamMulai || r.jamSelesai);
+  if (laterTimed) return { action: 'ask', menit: toMin(now) - toMin(oldSelesai) };
+  return { action: next.jamMulai === oldSelesai ? 'fill' : 'none' };
+}
+
+// Geser jam baris fromIndex dan sesudahnya; jam dibatasi 00:00–23:59 (clamped = ada yang terpotong).
+export function shiftJam(rows, fromIndex, menit) {
+  let clamped = false;
+  const move = (t) => {
+    if (!t) return t;
+    const n = toMin(t) + menit;
+    if (n < 0 || n > 1439) clamped = true;
+    return fromMin(Math.min(1439, Math.max(0, n)));
+  };
+  const out = rows.map((r, k) => (k < fromIndex ? r : { ...r, jamMulai: move(r.jamMulai), jamSelesai: move(r.jamSelesai) }));
+  return { rows: out, clamped };
+}
+
 export function extractNamaSurvei(kegiatan) {
   return (kegiatan || '')
     .replace(/^\s*melakukan\s+/i, '')
