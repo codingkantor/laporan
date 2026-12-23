@@ -43,7 +43,10 @@ test('PC: menu di samping kiri, kartu laporan beberapa kolom', async () => {
   const list = page.locator('[data-list]');
   await list.waitFor();
   assert.equal(await page.locator('nav[aria-label="Navigasi utama"]:visible').count(), 1);
-  const b = await page.locator('aside:has(nav[aria-label="Navigasi utama"])').boundingBox();
+  // Daftar bisa digambar ulang (antrean, kiriman): tunggu menunya tampil lagi sebelum diukur.
+  const aside = page.locator('aside:has(nav[aria-label="Navigasi utama"])');
+  let b = null;
+  for (let i = 0; i < 20 && !b; i++) { await aside.waitFor(); b = await aside.boundingBox(); }
   assert.ok(b.x === 0 && b.height >= 790 && b.width < 320, `menu samping: ${JSON.stringify(b)}`);
   const cols = await list.evaluate((n) => getComputedStyle(n).gridTemplateColumns.split(' ').length);
   assert.ok(cols >= 2, `kolom kartu: ${cols}`);

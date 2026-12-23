@@ -1,6 +1,6 @@
 // Lihat laporan (baca saja) sebagai pratinjau A4. Dipakai petugas (#/laporan/:id) dan admin.
 import { html, icon, mount, on } from '../ui.js';
-import { state } from '../state.js';
+import { state, isAdmin } from '../state.js';
 import { watchReport, getUsersByIds } from '../services/data.js';
 import { appPage } from './layout.js';
 import { a4 } from './step-pratinjau.js';
@@ -23,7 +23,7 @@ export function mountReportView(el, reportId, { readOnly = false, back = '#/lapo
         <h1 class="font-headline text-headline-md">${reportTitle(r)}</h1>
         <p class="font-body text-body-sm text-light-on-surface-variant">${r.userName}</p>
         <div class="flex flex-wrap gap-gutter-sm">
-          ${r.status === 'selesai' ? html`<button type="button" data-act="pdf" class="btn-sm btn-tonal">${icon('download', 'text-[18px]')}Unduh PDF</button>` : ''}
+          ${r.status === 'selesai' && (mine || isAdmin()) ? html`<button type="button" data-act="pdf" class="btn-sm btn-tonal">${icon('download', 'text-[18px]')}Unduh PDF</button>` : ''}
           ${readOnly || !mine ? '' : html`<a href="#/laporan/${r.id}/edit" class="btn-sm btn-primary">${icon('edit', 'text-[18px]')}Edit</a>
             <button type="button" data-act="hapus" class="btn-sm btn text-light-error hover:bg-light-error-container">${icon('delete', 'text-[18px]')}Hapus</button>`}
           <button type="button" data-act="salin" class="btn-sm btn-tonal">${icon('playlist_add', 'text-[18px]')}${mine ? 'Salin Laporan' : 'Salin ke Laporan Saya'}</button>

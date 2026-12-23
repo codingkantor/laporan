@@ -9,6 +9,12 @@ const badge = (synced) => synced
   ? html`<span class="chip-done">${icon('check', 'text-[14px]')}Drive</span>`
   : html`<span class="chip-wait">${icon('schedule', 'text-[14px]')}Antre</span>`;
 
+// Browser menghentikan unggahan saat aplikasi ditutup atau layar mati, jadi petugas perlu tahu masih ada yang antre.
+const uploadHint = (r) => {
+  const n = allPhotos(r).filter((p) => !r.driveFiles?.[p.id]).length;
+  return html`<p data-upload-hint class="rounded bg-light-warning-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-warning-container" ${n ? '' : html`hidden`}>${n} foto belum terunggah ke Drive. Biarkan aplikasi terbuka: unggahan berhenti bila aplikasi ditutup atau layar HP mati.</p>`;
+};
+
 const btn = (attrs, ic, label) => html`<button type="button" ${attrs} aria-label="${label}" title="${label}"
   class="rounded-full bg-black/55 p-1 text-white hover:bg-black/75 disabled:opacity-30">${icon(ic, 'text-[18px]')}</button>`;
 
@@ -44,6 +50,7 @@ export function view(ctx) {
       <button type="button" data-add-section class="btn w-full border border-dashed border-light-outline text-light-primary">${icon('add', 'text-[20px]')}Bagian Tambahan (Transport)</button>`;
   }
   return html`<section class="card flex flex-col gap-gutter-md p-gutter-lg">
+    ${uploadHint(r)}
     ${r.fotoSections.map((s, si) => html`<div class="flex flex-col gap-gutter-md ${si ? 'border-t-4 border-light-surface-container pt-gutter-lg' : ''}">
       <div class="flex items-start justify-between gap-gutter-sm">
         <h2 class="font-headline text-title-lg">${s.judul}</h2>
@@ -81,9 +88,13 @@ export function bind(root, ctx) {
     }
   }
   loadThumbs(root, ctx);
-  ctx.refreshBadges = () => root.querySelectorAll('[data-photo]').forEach((f) => {
-    f.querySelector('[data-badge]').innerHTML = String(badge(ctx.report.driveFiles?.[f.dataset.photo]));
-  });
+  ctx.refreshBadges = () => {
+    root.querySelectorAll('[data-photo]').forEach((f) => {
+      f.querySelector('[data-badge]').innerHTML = String(badge(ctx.report.driveFiles?.[f.dataset.photo]));
+    });
+    const hint = root.querySelector('[data-upload-hint]');
+    if (hint) hint.outerHTML = String(uploadHint(ctx.report));
+  };
 
   const at = (t) => {
     const g = t.closest('[data-g]'), f = t.closest('[data-photo]');
@@ -97,11 +108,13 @@ export function bind(root, ctx) {
     t.value = '';
     const room = MAX_PER_GROUP - photosOf(ctx.report, si, gi).length;
     if (files.length > room) toast(`Maksimal ${MAX_PER_GROUP} foto per grup; ${files.length - room} foto tidak ditambahkan.`, 'error');
-    const added = [];
+    // Tiap foto masuk laporan begitu selesai dikompres: tampil langsung, dan tidak tertinggal bila petugas pindah halaman.
     for (const f of files.slice(0, room)) {
-      try { added.push(await addPhoto(ctx.report.id, f)); } catch (err) { toast(`${f.name}: ${err.message}`, 'error'); }
+      try {
+        const a = await addPhoto(ctx.report.id, f);
+        ctx.change((x) => { photosOf(x, si, gi).push({ id: a.id }); renumber(x); }, { redraw: true });
+      } catch (err) { toast(`${f.name}: ${err.message}`, 'error'); }
     }
-    if (added.length) ctx.change((x) => { photosOf(x, si, gi).push(...added.map((a) => ({ id: a.id }))); renumber(x); }, { redraw: true });
   });
 
   on(root, 'click', '[data-pmove]', (e, t) => {

@@ -18,16 +18,22 @@ export async function callGateway(action, payload = {}) {
   const user = auth.currentUser;
   if (!user) throw new GatewayError('UNAUTHENTICATED', 'Belum login');
   const idToken = await user.getIdToken();
+  const body = JSON.stringify({ action, idToken, ...payload });
+  // Sinyal putus di tengah kiriman bisa membuat fetch menggantung tanpa batas dan menahan seluruh antrean.
+  // Batas waktu: 1 menit + waktu kirim pada ±200 kbps.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 60000 + body.length / 25);
   let res;
   try {
     // text/plain: permintaan "sederhana" tanpa preflight CORS (Apps Script tidak menjawab OPTIONS).
     res = await fetch(GATEWAY_URL, {
-      method: 'POST', redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, idToken, ...payload }),
+      method: 'POST', redirect: 'follow', signal: ctrl.signal,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body,
     });
   } catch (e) {
-    throw new GatewayError('NETWORK', e.message);
+    throw new GatewayError('NETWORK', ctrl.signal.aborted ? 'Koneksi terlalu lambat (waktu habis)' : e.message);
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) throw new GatewayError(res.status === 429 || res.status >= 500 ? 'INTERNAL' : 'BAD_REQUEST', `HTTP ${res.status}`);
   let data;

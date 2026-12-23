@@ -1,11 +1,13 @@
 // Penghubung antrean ↔ IndexedDB ↔ Apps Script ↔ Firestore.
+import { waitForPendingWrites } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import * as idb from './idb.js';
 import { processQueue } from '../lib/queue.js';
+import { pdfFileName, fotoFileNames } from '../lib/filename.js';
 import { compressImage } from './images.js';
 import { callGateway, blobToBase64, base64ToBlob } from './gateway.js';
-import { getReport, setDriveFile, setPdfFile } from './data.js';
+import { getReport, getReportLocal, setDriveFile, setPdfFile } from './data.js';
 import { setState } from '../state.js';
-import { auth } from '../firebase.js';
+import { auth, db } from '../firebase.js';
 
 // Item antrean ditandai pemiliknya: di perangkat bersama, antrean petugas lain tidak dikirim dengan akun yang salah.
 const mine = (i) => !i.uid || i.uid === auth.currentUser?.uid;
@@ -92,9 +94,16 @@ const handlers = {
   async photo(item) {
     const p = await idb.getPhoto(item.ref);
     if (!p) return; // foto sudah dihapus
-    const { driveFileId } = await callGateway('uploadPhoto', { reportId: item.reportId, photoId: item.ref, base64: await blobToBase64(p.blob) });
+    // Nama folder foto di Drive mengikuti nama PDF (dirapikan lagi saat PDF disimpan).
+    const r = (await getReportLocal(item.reportId).catch(() => null)) || {};
+    const tanggal = r.tanggalMulai || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const folderName = r.userName ? pdfFileName({ ...r, tanggalMulai: tanggal, tanggalSelesai: r.tanggalSelesai || tanggal }).replace(/\.pdf$/, '') : undefined;
+    const { driveFileId, folderId } = await callGateway('uploadPhoto', {
+      reportId: item.reportId, photoId: item.ref, base64: await blobToBase64(p.blob), tanggal, folderName, retry: (item.attempts || 0) > 0,
+    });
     await idb.putPhoto({ ...p, driveFileId });
-    await setDriveFile(item.reportId, item.ref, driveFileId);
+    // Tidak ditunggu: konfirmasi server bisa lama di sinyal lemah; Firestore mengirimnya sendiri.
+    setDriveFile(item.reportId, item.ref, driveFileId, folderId).catch((e) => console.error('Gagal mencatat foto di laporan:', e));
   },
   async pdf(item) {
     const p = await idb.getPhoto(item.ref);
@@ -104,12 +113,14 @@ const handlers = {
     const { driveFileId } = await callGateway('uploadPdf', {
       reportId: item.reportId, fileName: item.fileName, tanggalMulai: item.tanggalMulai,
       base64: await blobToBase64(p.blob), driveFileId: report.pdfFileId || undefined,
+      folderName: item.fileName.replace(/\.pdf$/i, ''), photos: fotoFileNames(report),
     });
-    await setPdfFile(item.reportId, driveFileId);
+    setPdfFile(item.reportId, driveFileId).catch((e) => console.error('Gagal mencatat PDF di laporan:', e));
     await idb.deletePhoto(item.ref);
-    // Laporan sudah utuh di Drive: salinan foto yang sudah terunggah tidak perlu memenuhi memori HP lagi
-    // (bila perlu, diambil ulang dari Drive lewat getImage).
-    for (const ph of await idb.photosOf(item.reportId)) if (ph.driveFileId) await idb.deletePhoto(ph.id);
+    // Salinan foto tetap di HP agar membuka atau membuat ulang PDF tidak mengunduh semua foto dari Drive;
+    // dibersihkan 30 hari setelah PDF terakhir terkirim (pruneOldPhotos).
+    const at = Date.now();
+    for (const ph of await idb.photosOf(item.reportId)) if (ph.driveFileId) await idb.putPhoto({ ...ph, pdfAt: at });
   },
   async ocr(item) {
     const p = await idb.getPhoto(item.ref);
@@ -127,13 +138,28 @@ const handlers = {
 // ── Menjalankan antrean ────────────────────────────────────────────────
 let running = false, again = false;
 
+// PDF menunggu foto laporannya terunggah: nama foto di Drive dirapikan sesuai urutan di PDF.
+async function dueItems(now) {
+  const all = (await idb.allItems()).filter(mine);
+  const photosLeft = new Set(all.filter((i) => i.kind === 'photo' && !i.failed).map((i) => i.reportId));
+  return all.filter((i) => i.nextAt <= now && !(i.kind === 'pdf' && photosLeft.has(i.reportId))).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+const UPLOAD_SLOTS = 3; // unggah bersamaan: menutup jeda tiap panggilan Apps Script (±2 detik)
+const KEEP_PHOTOS_MS = 30 * 864e5;
+
 export async function runQueue() {
   if (running) { again = true; return; }
   running = true;
   try {
     do {
       again = false;
-      if (navigator.onLine) await processQueue({ store: { ...idb, dueItems: async (now) => (await idb.dueItems(now)).filter(mine) }, handlers });
+      if (navigator.onLine && (await dueItems(Date.now())).length) {
+        // Laporan baru harus sampai server dulu; tanpa ini semua fotonya ditolak "belum tersinkron".
+        await Promise.race([waitForPendingWrites(db).catch(() => {}), new Promise((r) => setTimeout(r, 15000))]);
+        const { done } = await processQueue({ store: { ...idb, dueItems }, handlers, concurrency: UPLOAD_SLOTS });
+        if (done) again = true; // mis. PDF yang tadi menunggu fotonya kini boleh dikirim
+      }
     } while (again);
   } catch (e) {
     console.error('Antrean gagal:', e);
@@ -152,6 +178,7 @@ export async function refreshCount() {
 function kick() { refreshCount(); setTimeout(runQueue, 0); }
 
 export function startQueue() {
+  idb.deletePhotosBefore(Date.now() - KEEP_PHOTOS_MS).catch((e) => console.error('Gagal membersihkan foto lama:', e));
   runQueue();
   window.addEventListener('online', () => runQueue());
   setInterval(runQueue, 30000);

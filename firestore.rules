@@ -15,6 +15,10 @@ service cloud.firestore {
     }
     // Boleh membuat/mengubah laporan sendiri: petugas disetujui atau admin.
     function canWork() { return isAdmin() || isApproved(); }
+    // Email di profil = email akun Google (admin menyetujui petugas berdasarkan nama dan email ini).
+    function emailOk() {
+      return !('email' in request.resource.data) || request.resource.data.email == request.auth.token.email;
+    }
 
     match /config/admins {
       allow read: if signedIn();
@@ -26,11 +30,11 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if signedIn() && (me() == uid || isAdmin());
-      allow create: if signedIn() && me() == uid
+      allow create: if signedIn() && me() == uid && emailOk()
         && (request.resource.data.status == 'menunggu' || isAdmin());
       // Pemilik mengubah profil tanpa menyentuh status; admin hanya mengubah status.
       allow update: if signedIn() && (
-        (me() == uid && !request.resource.data.diff(resource.data).affectedKeys()
+        (me() == uid && emailOk() && !request.resource.data.diff(resource.data).affectedKeys()
             .hasAny(['status', 'approvedBy', 'approvedAt']))
         || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['status', 'approvedBy', 'approvedAt', 'updatedAt']))

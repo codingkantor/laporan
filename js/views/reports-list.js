@@ -16,17 +16,24 @@ import { savePdf } from './step-pratinjau.js';
 export { JENIS };
 export const reportTitle = judulLaporan;
 
-// Jumlah item antrean foto/PDF per laporan, untuk ikon sinkron.
+// Antrean foto/PDF per laporan: jumlah file dan pesan gagal permanen, untuk chip status.
 export async function pendingByReport() {
   const m = new Map();
-  for (const i of await allItems()) if (i.kind === 'photo' || i.kind === 'pdf') m.set(i.reportId, (m.get(i.reportId) || 0) + 1);
+  for (const i of await allItems()) {
+    if (i.kind !== 'photo' && i.kind !== 'pdf') continue;
+    const v = m.get(i.reportId) || { count: 0, error: null };
+    v.count++;
+    if (i.failed) v.error = i.lastMessage || i.lastError; // gagal permanen: perlu tindakan, bukan menunggu
+    m.set(i.reportId, v);
+  }
   return m;
 }
 
 export function statusChips(r, pending) {
   return html`<div class="flex flex-wrap gap-gutter-xs">
     ${r.status === 'selesai' ? html`<span class="chip-done">Selesai</span>` : html`<span class="chip-draft">Draft</span>`}
-    ${pending ? html`<span class="chip-wait">${icon('schedule', 'text-[14px]')}${state.online ? 'Mengunggah' : 'Menunggu sinyal'}</span>`
+    ${pending?.error ? html`<span class="chip-error">${icon('warning', 'text-[14px]')}Gagal unggah: ${pending.error}</span>`
+      : pending ? html`<span class="chip-wait">${icon('schedule', 'text-[14px]')}${state.online ? `Mengunggah ${pending.count} file` : `${pending.count} file menunggu sinyal`}</span>`
       : r.status === 'selesai' && r.pdfFileId ? html`<span class="chip-done">${icon('cloud_done', 'text-[14px]')}Tersimpan di Drive</span>` : ''}
   </div>`;
 }
@@ -52,8 +59,8 @@ export function reportCard(r, pending, { full = false } = {}) {
   </article>`;
 }
 
-// Laporan sendiri: PDF dibuat ulang dari data terkini. Laporan petugas lain: PDF tersimpan (tanda tangan
-// pemiliknya tidak ada di perangkat ini).
+// Laporan sendiri: PDF dibuat ulang dari data terkini. Laporan petugas lain (hanya admin): PDF tersimpan di Drive,
+// karena tanda tangan pemiliknya tidak ada di perangkat ini.
 export async function downloadReportPdf(r) {
   if (r.userId === state.user?.uid) return savePdf(r);
   try {

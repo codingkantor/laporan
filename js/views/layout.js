@@ -16,7 +16,7 @@ export const syncButton = (cls = 'hover:bg-white/10') => html`<button type="butt
   aria-label="Sinkronkan data dan cek pembaruan" title="Sinkronkan data dan cek pembaruan">${icon('refresh')}</button>`;
 const headerRight = () => html`<div class="flex shrink-0 items-center gap-1">${syncButton()}${netChip()}</div>`;
 
-export function appHeader({ title, subtitle, back, step } = {}, sidebar = false) {
+function appHeader({ title, subtitle, back, step } = {}, sidebar = false) {
   if (title) {
     return html`<header class="flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
       <div class="flex min-w-0 items-center gap-gutter-md">
@@ -44,7 +44,7 @@ const NAV = [
 const navItems = () => (isAdmin() ? [...NAV, ['#/admin', 'admin_panel_settings', 'Admin']] : NAV);
 
 // HP: menu bawah mengambang berbentuk kapsul (seperti WhatsApp); menu aktif diberi latar kapsul.
-export function bottomNav(active) {
+function bottomNav(active) {
   const items = navItems();
   return html`<nav aria-label="Navigasi utama" class="fixed inset-x-3 bottom-3 z-20 mx-auto grid max-w-[26rem] gap-1 rounded-full border border-light-outline-variant bg-light-surface-container-lowest/90 p-1.5 shadow-lg backdrop-blur lg:hidden" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
     ${items.map(([href, ic, label]) => {

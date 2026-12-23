@@ -33,6 +33,16 @@ export const putPhoto = (p) => run('photos', 'readwrite', (s) => s.put(p));
 export const getPhoto = (id) => run('photos', 'readonly', (s) => s.get(id));
 export const deletePhoto = (id) => run('photos', 'readwrite', (s) => s.delete(id));
 export const photosOf = (reportId) => run('photos', 'readonly', (s) => s.index('reportId').getAll(reportId));
+// Salinan foto yang PDF-nya terkirim sebelum waktu t (pdfAt) dibuang.
+export const deletePhotosBefore = (t) => run('photos', 'readwrite', (s) => {
+  const req = s.openCursor();
+  req.onsuccess = () => {
+    const c = req.result;
+    if (!c) return;
+    if (c.value.pdfAt && c.value.pdfAt < t) c.delete();
+    c.continue();
+  };
+});
 
 // ── Antrean: { id, kind, reportId, ref, attempts, nextAt, createdAt } ─
 export const enqueue = (item) => run('queue', 'readwrite', (s) => s.put({ attempts: 0, nextAt: 0, createdAt: Date.now(), ...item }));

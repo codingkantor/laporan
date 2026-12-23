@@ -139,3 +139,11 @@ test('non-admin cannot edit admins', async () => {
   await assertFails(setDoc(doc(as('approved'), 'config/admins'), { uids: ['approved'] }));
   await assertSucceeds(getDoc(doc(as('approved'), 'config/admins')));
 });
+
+test('profile email must be the Google account email (admin sees it when approving)', async () => {
+  const me = (uid, email) => env.authenticatedContext(uid, { email }).firestore();
+  await assertFails(setDoc(doc(me('e1', 'asli@bps.go.id'), 'users/e1'), { fullName: 'E', status: 'menunggu', email: 'kepala@bps.go.id' }));
+  await assertSucceeds(setDoc(doc(me('e1', 'asli@bps.go.id'), 'users/e1'), { fullName: 'E', status: 'menunggu', email: 'asli@bps.go.id' }));
+  await assertFails(updateDoc(doc(me('e1', 'asli@bps.go.id'), 'users/e1'), { email: 'kepala@bps.go.id' }));
+  await assertSucceeds(updateDoc(doc(me('e1', 'asli@bps.go.id'), 'users/e1'), { fullName: 'E2' }));
+});

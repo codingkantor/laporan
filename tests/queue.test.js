@@ -40,11 +40,33 @@ test('backoff capped at 10 minutes', async () => {
   assert.equal(store.map.get('a').nextAt, 600000);
 });
 
-test('non-retryable error keeps item', async () => {
+test('non-retryable error keeps item, marked failed with its message', async () => {
   const store = memStore([{ id: 'a', kind: 'photo', createdAt: 1 }]);
-  await processQueue({ store, handlers: { photo: async () => { throw err('FORBIDDEN', false); } }, now: 0 });
+  await processQueue({ store, handlers: { photo: async () => { throw Object.assign(err('FORBIDDEN', false), { message: 'Bukan pemilik laporan' }); } }, now: 0 });
   assert.equal(store.map.get('a').nextAt, 600000);
   assert.equal(store.map.get('a').attempts, 1);
+  assert.equal(store.map.get('a').failed, true);
+  assert.equal(store.map.get('a').lastMessage, 'Bukan pemilik laporan');
+});
+
+test('report not synced yet: wait at most 30 s, and skip that report\'s other items this round', async () => {
+  const store = memStore([{ id: 'a', kind: 'photo', reportId: 'r', createdAt: 1, attempts: 6 },
+    { id: 'b', kind: 'photo', reportId: 'r', createdAt: 2 }, { id: 'c', kind: 'photo', reportId: 's', createdAt: 3 }]);
+  const seen = [];
+  await processQueue({ store, now: 0, handlers: { photo: async (i) => { seen.push(i.id); if (i.reportId === 'r') throw err('REPORT_NOT_SYNCED', true); } } });
+  assert.deepEqual(seen, ['a', 'c']);
+  assert.equal(store.map.get('a').nextAt, 30000);
+  assert.equal(store.map.get('b').attempts, 0, 'untouched, tried next round');
+  assert.equal(store.map.get('a').failed, false);
+});
+
+test('concurrency: up to N items at once, all processed', async () => {
+  const store = memStore(['a', 'b', 'c', 'd', 'e'].map((id, k) => ({ id, kind: 'photo', createdAt: k })));
+  let running = 0, peak = 0;
+  const r = await processQueue({ store, now: 0, concurrency: 3, handlers: { photo: async () => {
+    running++; peak = Math.max(peak, running); await new Promise((res) => setTimeout(res, 5)); running--;
+  } } });
+  assert.deepEqual([r.done, peak, store.map.size], [5, 3, 0]);
 });
 
 test('not-yet-due items skipped', async () => {

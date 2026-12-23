@@ -13,3 +13,19 @@ test('pdfFileName', () => {
     tanggalMulai: '2026-09-30', tanggalSelesai: '2026-10-02' }),
     'A - Perjalanan Dinas - XY Z - 30 Sep-02 Okt 2026.pdf');
 });
+
+test('fotoFileNames: uploaded photos numbered in PDF order, named after their group', async () => {
+  const { fotoFileNames } = await import('../js/lib/filename.js');
+  const r = {
+    driveFiles: { a: 'dA', b: 'dB', d: 'dD' },
+    fotoSections: [
+      { judul: 'Dokumentasi Kegiatan Pendataan di Desa Leksula', groups: [
+        { judul: 'Sampai di Desa Leksula', photos: [{ id: 'a' }] },
+        { judul: 'Kegiatan: Pendataan', photos: [{ id: 'c' }, { id: 'b' }] }] },
+      { judul: 'Dokumentasi Transport', custom: true, groups: [{ judul: '', photos: [{ id: 'd' }] }] }],
+  };
+  assert.deepEqual(fotoFileNames(r), [
+    { id: 'dA', name: '01 - Sampai di Desa Leksula' },
+    { id: 'dB', name: '03 - Kegiatan Pendataan' }, // c belum terunggah: nomornya tetap terpakai
+    { id: 'dD', name: '04 - Dokumentasi Transport' }]);
+});

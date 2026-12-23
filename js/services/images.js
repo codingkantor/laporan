@@ -1,6 +1,7 @@
-// Kompresi foto di perangkat: sisi terpanjang 1600 px, JPEG kualitas 0.8 (cukup tajam untuk cetak A4).
-const MAX_SIDE = 1600;
-const QUALITY = 0.8;
+// Kompresi foto di perangkat: sisi terpanjang 1280 px, JPEG kualitas 0.75 (±200 KB). Di PDF foto selebar ±8 cm,
+// jadi 1280 px masih tajam; ukuran kecil memangkas waktu unggah di sinyal lemah.
+const MAX_SIDE = 1280;
+const QUALITY = 0.75;
 const MAX_INPUT = 25 * 1024 * 1024;
 
 async function decode(file) {

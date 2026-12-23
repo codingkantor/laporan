@@ -135,7 +135,7 @@ export function mountEditor(el, reportId) {
         return;
       }
       const pdfChanged = r.pdfFileId !== report.pdfFileId;
-      Object.assign(report, { driveFiles: r.driveFiles, pdfFileId: r.pdfFileId, pdfUpdatedAt: r.pdfUpdatedAt });
+      Object.assign(report, { driveFiles: r.driveFiles, fotoFolderId: r.fotoFolderId, pdfFileId: r.pdfFileId, pdfUpdatedAt: r.pdfUpdatedAt });
       if (pdfChanged && step >= 2) draw(); else ctx.refreshBadges?.();
     }),
     watchMaster('desa', (l) => {

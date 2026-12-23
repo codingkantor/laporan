@@ -121,7 +121,10 @@ function referencedIds(r) {
 }
 
 // driveFiles/pdfFileId ditulis oleh pemilik laporan sendiri, jadi tidak cukup sebagai bukti kepemilikan file.
-// Setiap file yang dibaca/ditimpa/dihapus juga harus berada di folder laporan itu di bawah ROOT_FOLDER_ID.
+// Bukti kepemilikan: tanda "lj:<reportId>" di keterangan (description) folder foto dan file PDF. Tanda hanya
+// ditulis gateway ini; petugas tidak punya akses langsung ke Drive kantor.
+function tag(r) { return 'lj:' + r.id; }
+
 function parentChain(file, n) {
   var out = [], cur = file;
   for (var i = 0; i < n; i++) {
@@ -133,65 +136,144 @@ function parentChain(file, n) {
   return out;
 }
 
-// Foto laporan: Lapor Jejak/Foto/<pemilik>/<reportId>/<file>.
+// Foto laporan: di folder bertanda laporan itu, atau (sebelum v1.2.0) di Lapor Jejak/Foto/<pemilik>/<reportId>/.
 function isReportPhoto(file, r) {
   var c = parentChain(file, 4);
+  if (c.length && c[0].getDescription() === tag(r)) return true;
   return c.length === 4 && c[0].getName() === r.id && c[1].getName() === r.userId
     && c[2].getName() === 'Foto' && c[3].getId() === prop('ROOT_FOLDER_ID');
 }
 
-// PDF laporan: pdfFileId yang tercatat, di Lapor Jejak/PDF/<tahun>/<bulan>/.
-function isReportPdf(file, r) {
+// PDF laporan: pdfFileId yang tercatat dan bertanda laporan itu.
+function isReportPdf(file, r) { return file.getId() === r.pdfFileId && file.getDescription() === tag(r); }
+
+// PDF dari sebelum v1.2.0 (tanpa tanda) di Lapor Jejak/PDF/<tahun>/<bulan>/: pemiliknya tidak bisa dipastikan.
+function isOldPdf(file, r) {
+  if (file.getId() !== r.pdfFileId || file.getDescription()) return false;
   var c = parentChain(file, 4);
-  return file.getId() === r.pdfFileId && c.length === 4 && c[2].getName() === 'PDF' && c[3].getId() === prop('ROOT_FOLDER_ID');
+  return c.length === 4 && c[2].getName() === 'PDF' && c[3].getId() === prop('ROOT_FOLDER_ID');
 }
 
 function belongsToReport(file, r) { return isReportPhoto(file, r) || isReportPdf(file, r); }
 
 // ── Folder ───────────────────────────────────────────────────────────
-function root() {
-  var f = DriveApp.getFolderById(prop('ROOT_FOLDER_ID'));
-  if (!f) fail('INTERNAL', 'ROOT_FOLDER_ID salah');
+function cache() { return CacheService.getScriptCache(); }
+
+function root() { return DriveApp.getFolderById(prop('ROOT_FOLDER_ID')); }
+
+function withLock(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+// Panggil di dalam withLock: dua permintaan bersamaan tidak membuat folder kembar.
+function folderPath(names) {
+  var f = root();
+  names.forEach(function (n) {
+    var it = f.getFoldersByName(n);
+    f = it.hasNext() ? it.next() : f.createFolder(n);
+  });
   return f;
 }
 
-function folderPath(names) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    var f = root();
-    names.forEach(function (n) {
-      var it = f.getFoldersByName(n);
-      f = it.hasNext() ? it.next() : f.createFolder(n);
-    });
-    return f;
-  } finally { lock.releaseLock(); }
+function monthNames(tanggal) {
+  var m = /^(\d{4})-(\d{2})/.exec(tanggal || '');
+  if (!m) fail('BAD_REQUEST', 'Tanggal tidak valid');
+  return [m[1], m[2] + ' - ' + BULAN[Number(m[2]) - 1]];
 }
 
 function pdfFolder(tanggalMulai) {
-  var m = /^(\d{4})-(\d{2})/.exec(tanggalMulai || '');
-  if (!m) fail('BAD_REQUEST', 'tanggalMulai tidak valid');
-  return folderPath(['PDF', m[1], m[2] + ' - ' + BULAN[Number(m[2]) - 1]]);
+  return withLock(function () { return folderPath(['PDF'].concat(monthNames(tanggalMulai))); });
 }
 
 function cleanName(s) { return String(s || 'laporan.pdf').replace(/[\\/:*?"<>|]/g, '').slice(0, 200); }
+
+function taggedFolder(id, r) {
+  try {
+    var f = DriveApp.getFolderById(id);
+    return f.getDescription() === tag(r) ? f : null;
+  } catch (e) { return null; }
+}
+
+function oldPhotoFolder(r) {
+  var f = root(), names = ['Foto', r.userId, r.id];
+  for (var i = 0; i < names.length; i++) {
+    var it = f.getFoldersByName(names[i]);
+    if (!it.hasNext()) return null;
+    f = it.next();
+  }
+  return f;
+}
+
+// Folder foto laporan: Lapor Jejak/Foto/<tahun>/<bulan>/<nama laporan>/, satu per laporan, bertanda lj:<reportId>.
+// ID-nya disimpan 6 jam agar foto berikutnya tidak perlu kunci dan pencarian folder.
+// create: buat bila belum ada (unggah foto); tanpa create hanya dicari (merapikan saat PDF).
+function photoFolder(r, b, create) {
+  var key = 'f:' + r.id, id = cache().get(key);
+  var f = (id && taggedFolder(id, r)) || (r.fotoFolderId && taggedFolder(r.fotoFolderId, r));
+  if (!f) {
+    f = withLock(function () {
+      var again = cache().get(key);
+      var g = (again && taggedFolder(again, r)) || oldPhotoFolder(r);
+      if (!g && create) g = folderPath(['Foto'].concat(monthNames(b.tanggal))).createFolder(cleanName(b.folderName || r.id));
+      if (g) g.setDescription(tag(r));
+      return g;
+    });
+  }
+  if (f) cache().put(key, f.getId(), 21600);
+  return f;
+}
+
+// Saat PDF disimpan: folder foto dinamai seperti PDF, dipindah ke bulan tanggal tugas, foto dinamai sesuai urutan di PDF.
+function tidyPhotos(r, b) {
+  if (!b.folderName || !b.photos) return;
+  var folder = photoFolder(r, null, false);
+  if (!folder) return;
+  var name = cleanName(b.folderName);
+  if (folder.getName() !== name) folder.setName(name);
+  var month = withLock(function () { return folderPath(['Foto'].concat(monthNames(b.tanggalMulai))); });
+  var up = folder.getParents();
+  if (!up.hasNext() || up.next().getId() !== month.getId()) folder.moveTo(month);
+  var want = {};
+  b.photos.forEach(function (p) { want[p.id] = cleanName(p.name) + '.jpg'; });
+  var it = folder.getFiles();
+  while (it.hasNext()) {
+    var f = it.next(), n = want[f.getId()];
+    if (n && f.getName() !== n) f.setName(n);
+  }
+}
 
 function blobOf(base64, mime, name) {
   if (!base64) fail('BAD_REQUEST', 'Isi file kosong');
   return Utilities.newBlob(Utilities.base64Decode(base64), mime, name);
 }
 
+// Pemilik laporan untuk unggah foto, disimpan 6 jam (pemilik tidak pernah berubah): foto kedua dst. tanpa baca Firestore.
+function reportForPhoto(reportId, ctx) {
+  if (!reportId || !/^[\w-]+$/.test(reportId)) fail('BAD_REQUEST', 'reportId tidak valid');
+  var key = 'r:' + reportId, hit = cache().get(key);
+  if (hit) { var c = JSON.parse(hit); c.id = reportId; return c; }
+  var r = readReport(reportId, ctx);
+  cache().put(key, JSON.stringify({ userId: r.userId, fotoFolderId: r.fotoFolderId || null }), 21600);
+  return r;
+}
+
+function today() { return Utilities.formatDate(new Date(), 'Asia/Jayapura', 'yyyy-MM-dd'); }
+
 // ── Aksi ─────────────────────────────────────────────────────────────
 var ACTIONS = {
   uploadPhoto: function (b, ctx) {
     if (!/^[\w-]+$/.test(b.photoId || '')) fail('BAD_REQUEST', 'photoId tidak valid');
-    var r = readReport(b.reportId, ctx);
+    var r = reportForPhoto(b.reportId, ctx);
     requireOwner(r, ctx);
-    var folder = folderPath(['Foto', ctx.uid, r.id]);
+    var folder = photoFolder(r, { tanggal: b.tanggal || today(), folderName: b.folderName }, true);
     var name = b.photoId + '.jpg';
-    var existing = folder.getFilesByName(name); // percobaan ulang tidak menggandakan file
-    if (existing.hasNext()) return { driveFileId: existing.next().getId() };
-    return { driveFileId: folder.createFile(blobOf(b.base64, 'image/jpeg', name)).getId() };
+    if (b.retry) { // percobaan ulang (balasan pertama mungkin hilang): jangan menggandakan file
+      var existing = folder.getFilesByName(name);
+      if (existing.hasNext()) return { driveFileId: existing.next().getId(), folderId: folder.getId() };
+    }
+    return { driveFileId: folder.createFile(blobOf(b.base64, 'image/jpeg', name)).getId(), folderId: folder.getId() };
   },
 
   uploadPdf: function (b, ctx) {
@@ -200,6 +282,7 @@ var ACTIONS = {
     var name = cleanName(b.fileName);
     var folder = pdfFolder(b.tanggalMulai);
     var blob = blobOf(b.base64, 'application/pdf', name);
+    var id = null;
     if (b.driveFileId && b.driveFileId === r.pdfFileId) {
       var file = null;
       try { file = DriveApp.getFileById(b.driveFileId); } catch (e) { file = null; }
@@ -207,17 +290,27 @@ var ACTIONS = {
         Drive.Files.update({ name: name }, b.driveFileId, blob);
         file.setName(name);
         file.moveTo(folder);
-        return { driveFileId: b.driveFileId };
+        id = b.driveFileId;
       }
     }
-    return { driveFileId: folder.createFile(blob).getId() };
+    if (!id) {
+      var created = folder.createFile(blob);
+      created.setDescription(tag(r));
+      id = created.getId();
+    }
+    try { tidyPhotos(r, b); } catch (e) { console.error('Gagal merapikan folder foto: ' + (e && e.stack || e)); }
+    return { driveFileId: id };
   },
 
   getFile: function (b, ctx) {
     var r = readReport(b.reportId, ctx); // aturan Firestore: pemilik, admin, atau petugas disetujui (baca saja)
     if (referencedIds(r).indexOf(b.driveFileId) < 0) fail('FORBIDDEN', 'File bukan bagian laporan ini');
     var file = DriveApp.getFileById(b.driveFileId);
-    if (!belongsToReport(file, r)) fail('FORBIDDEN', 'File bukan bagian laporan ini');
+    if (b.driveFileId === r.pdfFileId) {
+      // PDF memuat tanda tangan: hanya pemilik atau admin.
+      var ok = isAdmin(ctx) ? isReportPdf(file, r) || isOldPdf(file, r) : r.userId === ctx.uid && isReportPdf(file, r);
+      if (!ok) fail('FORBIDDEN', 'PDF hanya untuk pemilik laporan dan admin');
+    } else if (!isReportPhoto(file, r)) fail('FORBIDDEN', 'File bukan bagian laporan ini');
     var blob = file.getBlob();
     return { base64: Utilities.base64Encode(blob.getBytes()), mimeType: blob.getContentType() };
   },
@@ -229,6 +322,7 @@ var ACTIONS = {
     (b.driveFileIds || []).forEach(function (id) {
       var file;
       try { file = DriveApp.getFileById(id); } catch (e) { return; } // sudah tidak ada
+      if (isOldPdf(file, r)) return; // PDF lama tanpa tanda: dibiarkan, laporan tetap bisa dihapus
       if (!belongsToReport(file, r)) fail('FORBIDDEN', 'File bukan milik laporan ini');
       file.setTrashed(true);
       trashed++;

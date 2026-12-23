@@ -10,17 +10,21 @@ const CODE = readFileSync('apps-script/Code.gs', 'utf8');
 // ── Tiruan Drive sederhana ────────────────────────────────────────────
 function makeDrive() {
   let seq = 0;
-  const files = new Map();
+  const files = new Map(), folders = new Map();
   const folder = (name, parent = null) => {
     const f = {
-      id: `fo${++seq}`, name, parent, children: [], files: [],
-      getId: () => f.id, getName: () => f.name,
+      id: `fo${++seq}`, name, parent, children: [], files: [], desc: '',
+      getId: () => f.id, getName: () => f.name, setName: (n) => { f.name = n; },
+      getDescription: () => f.desc, setDescription: (d) => { f.desc = d; },
+      getFiles: () => iter(f.files.filter((x) => !x.trashed)),
+      moveTo: (to) => { f.parent.children = f.parent.children.filter((c) => c !== f); to.children.push(f); f.parent = to; },
       getFoldersByName: (n) => iter(f.children.filter((c) => c.name === n)),
       createFolder: (n) => { const c = folder(n, f); f.children.push(c); return c; },
       getFilesByName: (n) => iter(f.files.filter((x) => x.name === n && !x.trashed)),
       createFile: (blob) => {
-        const file = { id: `fi${++seq}`, name: blob.name, bytes: blob.bytes, mime: blob.mime, parentF: f, trashed: false,
+        const file = { id: `fi${++seq}`, name: blob.name, bytes: blob.bytes, mime: blob.mime, parentF: f, trashed: false, desc: '',
           getId: () => file.id, getName: () => file.name, setName: (n) => { file.name = n; },
+          getDescription: () => file.desc, setDescription: (d) => { file.desc = d; },
           getBlob: () => ({ getBytes: () => file.bytes, getContentType: () => file.mime }),
           getParents: () => iter([file.parentF]), setTrashed: (t) => { file.trashed = t; },
           moveTo: (to) => { file.parentF.files = file.parentF.files.filter((x) => x !== file); to.files.push(file); file.parentF = to; } };
@@ -28,11 +32,12 @@ function makeDrive() {
       },
       getParents: () => iter(f.parent ? [f.parent] : []),
     };
+    folders.set(f.id, f);
     return f;
   };
   const iter = (arr) => { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; };
   const root = folder('Lapor Jejak');
-  return { root, files, folder };
+  return { root, files, folders, folder };
 }
 
 // ── Firestore palsu (format REST) ─────────────────────────────────────
@@ -68,11 +73,12 @@ function makeEnv({ users = {}, reports = {}, admins = [], tokens = {} } = {}) {
       },
     },
     DriveApp: {
-      getFolderById: (id) => (id === drive.root.id ? drive.root : null),
+      getFolderById: (id) => { const f = drive.folders.get(id); if (!f) throw new Error('not found'); return f; },
       getFileById: (id) => { const f = drive.files.get(id); if (!f) throw new Error('not found'); return f; },
     },
     Utilities: {
       DigestAlgorithm: { SHA_256: 'SHA_256' },
+      formatDate: () => '2026-12-23',
       base64Decode: (s) => [...Buffer.from(s, 'base64')],
       base64Encode: (b) => Buffer.from(b).toString('base64'),
       newBlob: (bytes, mime, name) => ({ bytes, mime, name, getBytes: () => bytes }),
@@ -118,17 +124,41 @@ test('unknown action is BAD_REQUEST', () => {
   assert.equal(call({ action: 'hapusSemua', idToken: 't1' }).code, 'BAD_REQUEST');
 });
 
-test('uploadPhoto stores under Foto/<uid>/<reportId> and is idempotent', () => {
+const FOTO = { folderName: 'Melsi - Translok - SKP - 16 Des 2026', tanggal: '2026-12-16' };
+const path = (f) => { const out = []; for (let x = f; x.parent; x = x.parent) out.unshift(x.name); return out.join('/'); };
+
+test('uploadPhoto: Foto/<tahun>/<bulan>/<nama laporan>, one tagged folder per report, retry does not duplicate', () => {
   const { call, drive } = makeEnv(base);
-  const a = call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64 });
-  const b = call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64 });
+  const a = call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64, ...FOTO });
+  const b = call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p2', base64: B64, ...FOTO, folderName: 'nama lain' });
+  const again = call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64, ...FOTO, retry: true });
   assert.equal(a.ok, true);
-  assert.equal(a.driveFileId, b.driveFileId);
+  assert.equal(again.driveFileId, a.driveFileId);
   const f = drive.files.get(a.driveFileId);
   assert.equal(f.name, 'p1.jpg');
-  assert.equal(f.parentF.name, 'r1');
-  assert.equal(f.parentF.parent.name, 'u1');
-  assert.equal(f.parentF.parent.parent.name, 'Foto');
+  assert.equal(path(f.parentF), 'Foto/2026/12 - Desember/Melsi - Translok - SKP - 16 Des 2026');
+  assert.equal(f.parentF.desc, 'lj:r1');
+  assert.equal(drive.files.get(b.driveFileId).parentF, f.parentF, 'same folder for the whole report');
+  assert.deepEqual([a.folderId, b.folderId], [f.parentF.id, f.parentF.id]);
+});
+
+test('uploadPhoto: a report started before the update keeps using its old Foto/<uid>/<reportId> folder', () => {
+  const { call, drive } = makeEnv(base);
+  const old = drive.root.createFolder('Foto').createFolder('u1').createFolder('r1');
+  const a = call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64, ...FOTO });
+  assert.equal(drive.files.get(a.driveFileId).parentF, old);
+  assert.equal(old.desc, 'lj:r1');
+});
+
+test('uploadPdf names the photo folder like the PDF, moves it to the month, renames photos in PDF order', () => {
+  const env = makeEnv(base);
+  const p1 = env.call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64, ...FOTO, folderName: 'Draft' }).driveFileId;
+  const p2 = env.call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p2', base64: B64, ...FOTO, folderName: 'Draft' }).driveFileId;
+  env.call({ action: 'uploadPdf', idToken: 't1', reportId: 'r1', fileName: 'Melsi - Translok - SKP - 07 Sep 2026.pdf', tanggalMulai: '2026-09-07', base64: B64,
+    folderName: 'Melsi - Translok - SKP - 07 Sep 2026', photos: [{ id: p2, name: '01 - Sampai di Desa Leksula' }, { id: p1, name: '02 - Kegiatan / Pendataan' }] });
+  const a = env.drive.files.get(p1), b = env.drive.files.get(p2);
+  assert.equal(path(a.parentF), 'Foto/2026/09 - September/Melsi - Translok - SKP - 07 Sep 2026');
+  assert.deepEqual([b.name, a.name], ['01 - Sampai di Desa Leksula.jpg', '02 - Kegiatan  Pendataan.jpg']);
 });
 
 test('uploadPhoto for report not yet synced', () => {
@@ -197,12 +227,48 @@ test('file IDs written into a report cannot reach Drive files outside that repor
   assert.deepEqual([secret.bytes, secret.parentF.name], [[1, 2, 3], 'Keuangan']);
 });
 
-test('identity and approval are cached per token: a second request only reads the report', () => {
+test('identity, approval and report owner are cached: a second photo needs no Firestore read', () => {
   const { call, fetches } = makeEnv(base);
-  call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64 });
+  call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p1', base64: B64, ...FOTO });
   const first = fetches.length;
-  call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p2', base64: B64 });
+  call({ action: 'uploadPhoto', idToken: 't1', reportId: 'r1', photoId: 'p2', base64: B64, ...FOTO });
   assert.ok(first >= 3, `first request: ${first}`);
-  assert.equal(fetches.length - first, 1, 'second request: only reports/r1');
+  assert.equal(fetches.length - first, 0, 'second request: no fetch');
   assert.equal(call({ action: 'ocr', idToken: 't2', base64: B64 }).code, 'NOT_APPROVED', 'pending user still rejected');
+});
+
+test('PDF with the signature: only the owner or an admin may download it', () => {
+  const reports = { r1: { userId: 'u1', fotoSections: [], pdfFileId: null } };
+  const env = makeEnv({ ...base, reports });
+  const pdf = env.call({ action: 'uploadPdf', idToken: 't1', reportId: 'r1', fileName: 'A.pdf', tanggalMulai: '2026-09-07', base64: B64 }).driveFileId;
+  reports.r1.pdfFileId = pdf;
+  assert.equal(env.call({ action: 'getFile', idToken: 't1', reportId: 'r1', driveFileId: pdf }).base64, B64);
+  assert.equal(env.call({ action: 'getFile', idToken: 'ta', reportId: 'r1', driveFileId: pdf }).base64, B64);
+  assert.equal(env.call({ action: 'getFile', idToken: 't3', reportId: 'r1', driveFileId: pdf }).code, 'FORBIDDEN');
+});
+
+test("pdfFileId pointing at another officer's PDF: cannot read, overwrite or trash it", () => {
+  const reports = { r1: { userId: 'u1', fotoSections: [], pdfFileId: null }, r3: { userId: 'u3', fotoSections: [], pdfFileId: null } };
+  const { call, drive } = makeEnv({ ...base, reports });
+  const victim = call({ action: 'uploadPdf', idToken: 't3', reportId: 'r3', fileName: 'B.pdf', tanggalMulai: '2026-09-07', base64: B64 }).driveFileId;
+  reports.r3.pdfFileId = victim;
+  reports.r1.pdfFileId = victim; // ditulis sendiri oleh pemilik r1 lewat SDK
+  assert.equal(call({ action: 'getFile', idToken: 't1', reportId: 'r1', driveFileId: victim }).code, 'FORBIDDEN');
+  const up = call({ action: 'uploadPdf', idToken: 't1', reportId: 'r1', fileName: 'x.pdf', tanggalMulai: '2026-09-07', base64: Buffer.from('serangan').toString('base64'), driveFileId: victim });
+  assert.notEqual(up.driveFileId, victim);
+  call({ action: 'deleteFiles', idToken: 't1', reportId: 'r1', driveFileIds: [victim] });
+  const f = drive.files.get(victim);
+  assert.deepEqual([f.name, f.trashed, Buffer.from(f.bytes).toString()], ['B.pdf', false, 'jpegbytes']);
+});
+
+test('old untagged PDF: deleting the report skips it instead of failing; only an admin can read it', () => {
+  const reports = { r1: { userId: 'u1', fotoSections: [], pdfFileId: null } };
+  const { call, drive } = makeEnv({ ...base, reports });
+  const old = drive.root.createFolder('PDF').createFolder('2026').createFolder('09 - September')
+    .createFile({ name: 'lama.pdf', bytes: [1], mime: 'application/pdf' });
+  reports.r1.pdfFileId = old.id;
+  assert.equal(call({ action: 'deleteFiles', idToken: 't1', reportId: 'r1', driveFileIds: [old.id] }).ok, true);
+  assert.equal(old.trashed, false);
+  assert.equal(call({ action: 'getFile', idToken: 't1', reportId: 'r1', driveFileId: old.id }).code, 'FORBIDDEN');
+  assert.equal(call({ action: 'getFile', idToken: 'ta', reportId: 'r1', driveFileId: old.id }).ok, true);
 });

@@ -6,7 +6,7 @@ let env;
 before(async () => { env = await setup(); });
 after(() => env.close());
 
-test('compressImage: 4000x3000 photo → max 1600px JPEG, portrait kept', async () => {
+test('compressImage: 4000x3000 photo → max 1280px JPEG, portrait kept', async () => {
   const { page } = await newPage(env.browser);
   await page.getByText('Masuk Petugas Lapangan').waitFor();
   const r = await page.evaluate(async () => {
@@ -23,9 +23,9 @@ test('compressImage: 4000x3000 photo → max 1600px JPEG, portrait kept', async 
     try { await compressImage(new File(['x'], 'a.txt', { type: 'text/plain' })); } catch (e) { err = e.message; }
     return { land: [land.width, land.height, land.blob.type, land.blob.size], port: [port.width, port.height], err };
   });
-  assert.deepEqual(r.land.slice(0, 3), [1600, 1200, 'image/jpeg']);
+  assert.deepEqual(r.land.slice(0, 3), [1280, 960, 'image/jpeg']);
   assert.ok(r.land[3] < 800 * 1024, `size ${r.land[3]}`);
-  assert.deepEqual(r.port, [960, 1600]);
+  assert.deepEqual(r.port, [768, 1280]);
   assert.equal(r.err, 'File bukan foto');
 });
 

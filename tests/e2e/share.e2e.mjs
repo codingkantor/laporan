@@ -40,6 +40,8 @@ test("B opens A's shared link, cannot edit, copies it into a new draft", async (
   await b.getByRole('button', { name: 'Salin ke Laporan Saya' }).waitFor();
   assert.equal(await b.getByRole('link', { name: 'Edit' }).count(), 0);
   assert.equal(await b.getByRole('button', { name: 'Hapus' }).count(), 0);
+  // PDF berisi tanda tangan pemilik: petugas lain tidak bisa mengunduhnya.
+  assert.equal(await b.getByRole('button', { name: 'Unduh PDF' }).count(), 0);
   await b.getByRole('button', { name: 'Salin ke Laporan Saya' }).click();
   await b.getByText('Isi Otomatis dari Surat Tugas').waitFor();
   const id = b.url().match(/laporan\/([^/]+)\/edit/)[1];

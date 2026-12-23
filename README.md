@@ -56,7 +56,14 @@ Apps Script), dan **akun GitHub**. Di komputer: Node.js 20+ dan Firebase CLI (`n
 ### 2. Drive kantor dan Apps Script (login sebagai akun kantor)
 
 1. Di Google Drive kantor buat folder **Lapor Jejak**. Buka foldernya; ID folder adalah bagian URL setelah
-   `/folders/`. Subfolder `PDF/<tahun>/<bulan>` dan `Foto/<uid>/<laporan>` dibuat otomatis.
+   `/folders/`. Subfolder dibuat otomatis:
+   - `PDF/<tahun>/<bulan>/<nama laporan>.pdf`
+   - `Foto/<tahun>/<bulan>/<nama laporan>/01 - <judul grup foto>.jpg` (folder dan nama foto dirapikan saat
+     petugas menekan *Unduh & Simpan PDF*; sebelum itu nama foto masih kode).
+
+   Keterangan (*description*) folder foto dan file PDF berisi `lj:<id laporan>`: itu tanda kepemilikan yang
+   diperiksa Apps Script. Jangan diubah. Foto laporan dari sebelum v1.2.0 tetap di `Foto/<uid>/<laporan>`
+   sampai PDF-nya disimpan ulang.
 2. Buka <https://script.google.com> → **New project**, beri nama *Lapor Jejak Gateway*.
 3. **Project Settings** → centang **Show "appsscript.json" manifest file in editor**.
 4. Salin isi [apps-script/Code.gs](apps-script/Code.gs) ke `Code.gs`, dan isi
@@ -167,5 +174,6 @@ Versi Firebase JS SDK dipin di `js/config.js` (`FIREBASE_VERSION`), di semua imp
 | Tombol login tidak membuka jendela Google | Izinkan *pop-up* untuk situs ini; login pertama butuh internet. |
 | `auth/unauthorized-domain` | Tambahkan domain GitHub Pages di Authorized domains (langkah 3.5). |
 | "URL Apps Script belum diisi" | Isi `GATEWAY_URL` di `js/config.js` (langkah 2.7). |
-| Foto lama berstatus *Antre* | Perangkat belum online, atau laporan belum tersinkron; antrean mencoba ulang otomatis. |
+| Foto lama berstatus *Antre* | Perangkat belum online, atau laporan belum tersinkron; antrean mencoba ulang otomatis. Biarkan aplikasi terbuka: unggahan berhenti bila aplikasi ditutup atau layar mati. |
+| Kartu laporan "Gagal unggah: …" | Apps Script menolak file (mis. akun belum disetujui). Perbaiki penyebabnya; antrean mencoba lagi tiap 10 menit. |
 | Pantau Laporan "Gagal memuat" dengan tautan indeks | Jalankan ulang `firebase deploy --only firestore:indexes`, atau buka tautan itu untuk membuat indeks. |

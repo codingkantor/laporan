@@ -2,7 +2,7 @@
 // menerima data, jadi saat offline tidak pernah selesai. Tampilan TIDAK boleh menunggu promise tulis;
 // cache lokal langsung memperbarui pembacaan (onSnapshot).
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, startAfter,
+  doc, getDoc, getDocFromCache, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, startAfter,
   getDocs, onSnapshot, writeBatch, serverTimestamp, documentId, addDoc,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { db } from '../firebase.js';
@@ -84,11 +84,11 @@ export async function getUsersByIds(uids) {
 // ── Laporan ────────────────────────────────────────────────────────────
 export const newReportId = () => doc(collection(db, 'reports')).id;
 
-// Simpan isi laporan dari editor. driveFiles/pdfFileId/pdfUpdatedAt hanya ditulis antrean upload
+// Simpan isi laporan dari editor. driveFiles/fotoFolderId/pdfFileId/pdfUpdatedAt hanya ditulis antrean upload
 // (setDriveFile/setPdfFile), jadi tidak ikut dikirim di sini agar salinan lama editor tidak menimpanya.
 // createdAt/updatedAt juga tidak dikirim: serverTimestamp yang belum sampai terbaca null di editor.
 export function saveReport(report) {
-  const { id, driveFiles, pdfFileId, pdfUpdatedAt, createdAt, updatedAt, ...data } = report;
+  const { id, driveFiles, fotoFolderId, pdfFileId, pdfUpdatedAt, createdAt, updatedAt, ...data } = report;
   return setDoc(doc(db, 'reports', id), { ...data, bulan: bulanOf(report), updatedAt: serverTimestamp() }, { merge: true });
 }
 
@@ -97,8 +97,8 @@ export function createReport(report) {
   return setDoc(doc(db, 'reports', id), { ...data, bulan: bulanOf(report), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
 }
 
-export const setDriveFile = (reportId, photoId, fileId) =>
-  updateDoc(doc(db, 'reports', reportId), { [`driveFiles.${photoId}`]: fileId });
+export const setDriveFile = (reportId, photoId, fileId, folderId) =>
+  updateDoc(doc(db, 'reports', reportId), { [`driveFiles.${photoId}`]: fileId, ...(folderId && { fotoFolderId: folderId }) });
 
 export const setPdfFile = (reportId, fileId) =>
   updateDoc(doc(db, 'reports', reportId), { pdfFileId: fileId, pdfUpdatedAt: serverTimestamp() });
@@ -111,6 +111,12 @@ export function watchReport(id, cb) {
 export async function getReport(id) {
   const s = await getDoc(doc(db, 'reports', id));
   return s.exists() ? { id: s.id, ...s.data() } : null;
+}
+
+// Dari cache lokal dulu (tanpa menunggu jaringan), baru server bila belum ada di cache.
+export async function getReportLocal(id) {
+  const s = await getDocFromCache(doc(db, 'reports', id)).catch(() => null);
+  return s?.exists() ? { id: s.id, ...s.data() } : getReport(id);
 }
 
 export function watchMyReports(uid, cb) {
