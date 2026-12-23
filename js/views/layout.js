@@ -2,7 +2,7 @@
 import { html, icon } from '../ui.js';
 import { state, isAdmin } from '../state.js';
 
-export const logo = (size = 'w-9 h-9 text-title-md') => html`<div class="${size} flex items-center justify-center rounded bg-light-secondary-container font-headline text-light-on-secondary-container">LJ</div>`;
+export const logo = (size = 'w-9 h-9') => html`<img src="icons/icon-192.png" alt="" class="${size} shrink-0 rounded bg-white">`;
 
 export function netChip() {
   const off = !state.online;
@@ -83,7 +83,7 @@ export function adminPage(active, title, subtitle, body) {
   })}`;
   return html`<div class="min-h-screen bg-light-surface lg:flex">
     <aside class="hidden w-64 shrink-0 flex-col gap-gutter-lg bg-light-primary p-gutter-lg text-light-on-primary lg:flex lg:min-h-screen">
-      <a href="#/admin" class="flex items-center gap-gutter-md">${logo('w-10 h-10 text-title-md')}
+      <a href="#/admin" class="flex items-center gap-gutter-md">${logo('w-10 h-10')}
         <div class="flex flex-col"><span class="font-headline text-title-lg">Lapor Jejak</span><span class="text-body-sm text-light-primary-container">Panel Admin BPS</span></div></a>
       <nav class="flex flex-col gap-gutter-xs">${nav}</nav>
       <div class="mt-auto border-t border-white/20 pt-gutter-lg"><a href="#/" class="btn w-full bg-light-surface-container-lowest text-light-primary">${icon('add_circle')}Buat Laporan Saya</a></div>
