@@ -58,7 +58,7 @@ export function renderProfile(el, { onboarding = false } = {}) {
       <button class="btn-primary w-full">${icon('save')}Simpan Profil</button>
     </form>
     ${onboarding ? html`<button data-act="logout" class="text-center font-label text-label-md text-light-on-surface-variant underline">Keluar dan gunakan akun lain</button>`
-      : html`<button type="button" data-act="logout" class="btn-outline w-full text-light-error">${icon('logout')}Keluar</button>`}`;
+      : html`<button type="button" data-act="logout" class="btn-danger w-full font-bold">${icon('logout')}Keluar</button>`}`;
   mount(el, appPage(onboarding || !p || p.status !== 'disetujui' && !isAdmin() ? null : '#/profil', body));
 
   const canvas = el.querySelector('[data-sig]');
