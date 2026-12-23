@@ -74,6 +74,19 @@ test('each desa section and transport photos start new pages; transport leaves t
   assert.equal(await pages(r) - before, 5);
 });
 
+test('second and later desa sections start a new page even without transport photos', async () => {
+  const profile = { fullName: 'A', signature: '' };
+  const pages = async (r) => pageCount(Buffer.from(await generatePdf(r, profile, images, deps).arrayBuffer()).toString('latin1'));
+  const base = tenDayReport();
+  base.fotoSections = [];
+  const before = await pages(base);
+  const r = tenDayReport();
+  const g = (judul, id) => ({ judul, photos: [{ id, order: 1 }] });
+  r.fotoSections = ['Leksula', 'Waewali', 'Waelo'].map((d, i) => (
+    { desaId: `d${i}`, judul: `Dokumentasi Kegiatan Pendataan di Desa ${d}`, groups: [g(`Sampai di Desa ${d}`, `p${i}a`)] }));
+  assert.equal(await pages(r) - before, 3);
+});
+
 test('signature keeps its aspect ratio inside the 40x20 mm box', async () => {
   const calls = [];
   function Spy(...args) { const d = new jsPDF(...args); const add = d.addImage.bind(d); d.addImage = (...a) => { calls.push(a); return add(...a); }; return d; }
