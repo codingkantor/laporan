@@ -11,6 +11,11 @@ export function netChip() {
     <span class="font-label text-label-sm">${off ? 'Offline' : 'Siap Offline'}</span></div>`;
 }
 
+// Tombol sinkron (panah melingkar): kirim data tertunda dan cek versi baru (js/services/sync.js, dipasang di main.js).
+export const syncButton = (cls = 'hover:bg-white/10') => html`<button type="button" data-sync class="rounded-full p-1.5 ${cls}"
+  aria-label="Sinkronkan data dan cek pembaruan" title="Sinkronkan data dan cek pembaruan">${icon('refresh')}</button>`;
+const headerRight = () => html`<div class="flex shrink-0 items-center gap-1">${syncButton()}${netChip()}</div>`;
+
 export function appHeader({ title, subtitle, back, step } = {}) {
   if (title) {
     return html`<header class="sticky top-0 z-20 flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
@@ -19,14 +24,14 @@ export function appHeader({ title, subtitle, back, step } = {}) {
         <div class="flex min-w-0 flex-col"><span class="truncate font-headline text-title-lg">${title}</span>
           ${subtitle ? html`<span class="truncate font-body text-body-sm text-light-primary-container">${subtitle}</span>` : ''}</div>
       </div>
-      ${step ? html`<span class="rounded-full bg-light-inverse-surface px-2.5 py-1 font-label text-label-sm">${step}</span>` : netChip()}
+      ${step ? html`<span class="rounded-full bg-light-inverse-surface px-2.5 py-1 font-label text-label-sm">${step}</span>` : headerRight()}
     </header>`;
   }
   return html`<header class="sticky top-0 z-20 flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
     <a href="#/" class="flex items-center gap-gutter-md">${logo()}
       <div class="flex flex-col"><span class="font-headline text-title-md">Lapor Jejak</span>
         <span class="font-body text-body-sm text-light-primary-container">BPS Kab. Buru Selatan</span></div></a>
-    ${netChip()}
+    ${headerRight()}
   </header>`;
 }
 
@@ -89,9 +94,10 @@ export function adminPage(active, title, subtitle, body) {
       <nav class="flex flex-col gap-gutter-xs px-gutter-lg pb-gutter-lg">${nav}<a href="#/" class="flex items-center gap-gutter-md rounded px-gutter-md py-gutter-sm font-label text-label-lg hover:bg-white/10">${icon('home')}Kembali ke Beranda</a></nav>
     </details>
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="border-b border-light-outline-variant bg-light-surface-container-lowest px-gutter-xl py-gutter-lg">
-        <h1 class="font-headline text-headline-md">${title}</h1>
-        <p class="text-body-sm text-light-on-surface-variant">${subtitle}</p>
+      <header class="flex items-start justify-between gap-gutter-md border-b border-light-outline-variant bg-light-surface-container-lowest px-gutter-xl py-gutter-lg">
+        <div><h1 class="font-headline text-headline-md">${title}</h1>
+          <p class="text-body-sm text-light-on-surface-variant">${subtitle}</p></div>
+        ${syncButton('text-light-primary hover:bg-light-surface-container')}
       </header>
       <main class="flex flex-col gap-gutter-xl p-gutter-lg lg:p-gutter-xl">${body}</main>
     </div>

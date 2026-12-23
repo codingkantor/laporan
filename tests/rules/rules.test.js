@@ -74,8 +74,33 @@ test('owner may read a report that does not exist yet', async () => {
   await assertSucceeds(getDoc(doc(as('approved'), 'reports/belum-ada')));
 });
 
-test("user cannot read another user's report", async () => {
-  await assertFails(getDoc(doc(as('other'), 'reports/r2')));
+test("approved user may read (copy) another user's report; pending user may not; nobody else edits it", async () => {
+  await assertSucceeds(getDoc(doc(as('other'), 'reports/r2')));
+  await assertFails(getDoc(doc(as('pending'), 'reports/r2')));
+  await assertFails(updateDoc(doc(as('other'), 'reports/r2'), { kegiatan: 'z' }));
+  await assertFails(deleteDoc(doc(as('other'), 'reports/r2')));
+});
+
+test('petugas directory: approved users read names, write only their own name', async () => {
+  await assertSucceeds(setDoc(doc(as('approved'), 'petugas/approved'), { nama: 'A' }));
+  await assertSucceeds(getDoc(doc(as('other'), 'petugas/approved')));
+  await assertFails(getDoc(doc(as('pending'), 'petugas/approved')));
+  await assertFails(setDoc(doc(as('pending'), 'petugas/pending'), { nama: 'P' }));
+  await assertFails(setDoc(doc(as('approved'), 'petugas/other'), { nama: 'X' }));
+  await assertFails(setDoc(doc(as('approved'), 'petugas/approved'), { nama: 'A', signature: 'data:' }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'petugas/other'), { nama: 'O' }));
+  await assertSucceeds(deleteDoc(doc(as('admin'), 'petugas/other')));
+});
+
+test('transfers: sender creates, only sender and recipient read or delete', async () => {
+  const t = { fromUid: 'approved', fromNama: 'A', toUid: 'other', judul: 'KSA', payload: { kegiatan: 'x' } };
+  await assertSucceeds(setDoc(doc(as('approved'), 'transfers/t1'), t));
+  await assertFails(setDoc(doc(as('approved'), 'transfers/t2'), { ...t, fromUid: 'other' }));
+  await assertFails(setDoc(doc(as('pending'), 'transfers/t3'), { ...t, fromUid: 'pending' }));
+  await assertSucceeds(getDoc(doc(as('other'), 'transfers/t1')));
+  await assertFails(getDoc(doc(as('p2'), 'transfers/t1')));
+  await assertFails(updateDoc(doc(as('other'), 'transfers/t1'), { toUid: 'p2' }));
+  await assertSucceeds(deleteDoc(doc(as('other'), 'transfers/t1')));
 });
 
 test('owner cannot hand report to someone else', async () => {

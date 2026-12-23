@@ -27,3 +27,16 @@ test('firebase modules precached at the same pinned version as js/config.js', ()
   const version = readFileSync(new URL('js/config.js', root), 'utf8').match(/FIREBASE_VERSION = '([\d.]+)'/)[1];
   assert.deepEqual(FIREBASE, ['app', 'auth', 'firestore'].map((m) => `https://www.gstatic.com/firebasejs/${version}/firebase-${m}.js`));
 });
+
+test('app version is the same in js/version.js, version.json and the sw cache name', () => {
+  const app = readFileSync(new URL('js/version.js', root), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
+  const json = JSON.parse(readFileSync(new URL('version.json', root), 'utf8')).version;
+  const sw = src.match(/CACHE_VERSION = '([^']+)'/)[1];
+  assert.equal(json, app);
+  assert.equal(sw, app);
+});
+
+test('version.json is never served from the cache', () => {
+  assert.ok(!FILES.includes('version.json'));
+  assert.match(src, /version\.json/, 'fetch handler skips version.json');
+});

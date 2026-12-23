@@ -54,3 +54,22 @@ test('empty optional fields do not throw', () => {
 test('missing photo image is skipped, not thrown', () => {
   assert.doesNotThrow(() => generatePdf(tenDayReport(), { fullName: 'A', signature: '' }, new Map(), deps));
 });
+
+test('pendataan and transport photos start new pages; transport leaves the rest of its page blank', async () => {
+  const profile = { fullName: 'A', signature: '' };
+  const pages = async (r) => pageCount(Buffer.from(await generatePdf(r, profile, images, deps).arrayBuffer()).toString('latin1'));
+  const base = tenDayReport();
+  base.fotoSections = [];
+  const before = await pages(base);
+  const r = tenDayReport();
+  const g = (judul, id) => ({ judul, photos: [{ id, order: 1 }] });
+  r.fotoSections = [
+    { desaId: 'a', judul: 'Dokumentasi Kegiatan Pendataan di Desa Leksula',
+      groups: [g('Sampai di Desa Leksula', 'p0a'), g('Kegiatan Pendataan di Desa Leksula', 'p0b'), g('Dokumentasi Transport perjalanan ke Desa Leksula', 'p0c')] },
+    { desaId: 'b', judul: 'Dokumentasi Kegiatan Pendataan di Desa Waewali', groups: [g('Sampai di Desa Waewali', 'p1a')] },
+    { desaId: null, judul: 'Bagian Tambahan (Transport)', custom: true, groups: [g('', 'p1b')] },
+    { desaId: null, judul: 'Lain-lain', custom: false, groups: [g('Foto lain', 'p1c')] },
+  ];
+  // Sampai | Pendataan | Transport (sisa kosong) | Waewali | Tambahan Transport (sisa kosong) | Lain-lain
+  assert.equal(await pages(r) - before, 6);
+});

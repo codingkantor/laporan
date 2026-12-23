@@ -1,7 +1,8 @@
 // Langkah 2: Kegiatan Harian, satu kartu per tanggal (blueprint §7.2 Langkah 2; mockup buat_laporan_kegiatan_harian).
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatHariTanggal } from '../lib/dates.js';
-import { fillPlaceholders, nextJamMulai } from '../lib/text.js';
+import { nextDesa, retargetDayDesa, fillRowPlaceholders } from '../lib/report-model.js';
+import { fillPlaceholders, nextJamMulai, chainJam, shiftJam } from '../lib/text.js';
 
 const iconBtn = (attrs, ic, label, extra = '') => html`<button type="button" ${attrs} aria-label="${label}" title="${label}"
   class="rounded p-1.5 hover:bg-light-surface-container disabled:opacity-30 ${extra}">${icon(ic, 'text-[20px]')}</button>`;
@@ -52,7 +53,8 @@ function dayCard(day, i, tempat) {
 export function view(ctx) {
   const r = ctx.report;
   if (!r.days.length) {
-    return html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Isi Tanggal Tugas di langkah Identitas dulu; kartu per hari terbentuk otomatis.</p>`;
+    const n = r.templateDays?.length;
+    return html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Isi Tanggal Tugas di langkah Identitas dulu; kartu per hari terbentuk otomatis.${n ? ` Kegiatan ${n} hari dari laporan yang disalin akan terpasang berurutan.` : ''}</p>`;
   }
   return html`${r.tempatTugas.length ? '' : html`<p class="rounded bg-light-warning-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-warning-container">Pilih Tempat Tugas di langkah Identitas agar desa per hari bisa dipilih.</p>`}
     ${r.days.map((d, i) => dayCard(d, i, r.tempatTugas))}`;
@@ -79,7 +81,8 @@ async function pickTemplates(ctx, i) {
   const r = ctx.report;
   const d = r.tempatTugas.find((t) => t.desaId === r.days[i].desaId);
   // Placeholder tanpa nilai dibiarkan apa adanya, jadi petugas melihat bagian yang perlu diisi.
-  const vars = { desa: d?.desa, kecamatan: d?.kecamatan, survei: r.namaSurvei || undefined };
+  const n = nextDesa(r, i);
+  const vars = { desa: d?.desa, kecamatan: d?.kecamatan, desaBerikut: n?.desa, kecamatanBerikut: n?.kecamatan, survei: r.namaSurvei || undefined };
   const filled = list.map((t) => ({ kegiatan: fillPlaceholders(t.kegiatan, vars), hasil: fillPlaceholders(t.hasil || '', vars) }));
   const fd = await formDialog('Pilih dari Template', html`<div class="flex max-h-[60vh] flex-col gap-gutter-sm overflow-y-auto">
     <p class="font-body text-body-sm text-light-on-surface-variant">Centang satu atau beberapa; teks tetap bisa diedit setelah ditambahkan.</p>
@@ -92,14 +95,39 @@ async function pickTemplates(ctx, i) {
   if (picked.length) addRows(ctx, i, picked);
 }
 
+// Jam selesai selesai diisi (saat keluar dari kolom, bukan tiap ketikan): sambungkan ke baris berikutnya.
+async function chainNext(root, ctx, t) {
+  const { i, j } = pos(t);
+  const old = t.dataset.old ?? '';
+  delete t.dataset.old;
+  const rows = ctx.report.days[i].rows;
+  const now = rows[j]?.jamSelesai;
+  const res = chainJam(rows, j, old);
+  if (res.action === 'fill') {
+    ctx.change((r) => { r.days[i].rows[j + 1].jamMulai = now; });
+    const next = root.querySelector(`[data-day="${i}"] [data-row="${j + 1}"] [data-k=jamMulai]`);
+    if (next) next.value = now;
+  } else if (res.action === 'ask') {
+    const m = res.menit;
+    const yes = await confirmDialog(`Jam selesai kegiatan ${j + 1} berubah ${old} → ${now}. Geser jam kegiatan berikutnya di hari ini?`,
+      { ok: `Geser (${m > 0 ? '+' : ''}${m} menit)`, cancel: 'Tidak' });
+    if (!yes) return;
+    let clamped = false;
+    ctx.change((r) => { ({ rows: r.days[i].rows, clamped } = shiftJam(r.days[i].rows, j + 1, m)); }, { redraw: true });
+    if (clamped) toast('Sebagian jam melewati batas hari dan dibatasi 00:00–23:59. Periksa kembali.', 'error');
+  }
+}
+
 export function bind(root, ctx) {
+  on(root, 'focusin', '[data-k=jamSelesai]', (e, t) => { t.dataset.old = t.value; });
+  on(root, 'focusout', '[data-k=jamSelesai]', (e, t) => chainNext(root, ctx, t));
   on(root, 'input', '[data-k]', (e, t) => {
     const { i, j } = pos(t);
     ctx.change((r) => { r.days[i].rows[j][t.dataset.k] = t.value; });
   });
   on(root, 'change', '[data-day-desa]', (e, t) => {
     const { i } = pos(t);
-    ctx.change((r) => { r.days[i].desaId = t.value || null; });
+    ctx.change((r) => { retargetDayDesa(r, i, t.value); fillRowPlaceholders(r); }, { redraw: true });
   });
   on(root, 'click', '[data-add-row]', (e, t) => addRows(ctx, pos(t).i, [{}]));
   on(root, 'click', '[data-from-template]', (e, t) => pickTemplates(ctx, pos(t).i));

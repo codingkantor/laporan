@@ -135,3 +135,104 @@ test('sameContent ignores key order, not values', () => {
   assert.equal(sameContent({ a: 1, b: [{ x: 1, y: 2 }] }, { b: [{ y: 2, x: 1 }], a: 1 }), true);
   assert.equal(sameContent({ a: 1, b: [1, 2] }, { a: 1, b: [2, 1] }), false);
 });
+
+test('nextDesa: first later day with a different desa', async () => {
+  const { nextDesa } = await import('../js/lib/report-model.js');
+  const r = {
+    tempatTugas: [{ desaId: 'a', desa: 'Waelikut', kecamatan: 'Waesama' }, { desaId: 'b', desa: 'Waemasing', kecamatan: 'Waesama' }],
+    days: [{ desaId: 'a' }, { desaId: 'a' }, { desaId: 'b' }, { desaId: null }],
+  };
+  assert.deepEqual(nextDesa(r, 0), { desaId: 'b', desa: 'Waemasing', kecamatan: 'Waesama' });
+  assert.deepEqual(nextDesa(r, 1).desa, 'Waemasing');
+  assert.equal(nextDesa(r, 2), null, 'later day without desa does not count');
+  assert.equal(nextDesa(r, 3), null, 'last day');
+});
+
+test('fillPlaceholders knows {desaBerikut} and {kecamatanBerikut}', async () => {
+  const { fillPlaceholders } = await import('../js/lib/text.js');
+  assert.equal(fillPlaceholders('Perjalanan dari Desa {desa} ke Desa {desaBerikut} ({kecamatanBerikut})', { desa: 'A', desaBerikut: 'B', kecamatanBerikut: 'K' }),
+    'Perjalanan dari Desa A ke Desa B (K)');
+  assert.equal(fillPlaceholders('ke Desa {desaBerikut}', {}), 'ke Desa {desaBerikut}');
+});
+
+const sourceReport = () => ({
+  id: 'src', userId: 'a', userName: 'Petugas A', jenis: 'perjadin', status: 'selesai',
+  nomorSurat: 'T-1/2026', kegiatan: 'Melakukan Pendataan KSA Tahun 2026', namaSurvei: 'KSA', namaSurveiManual: false,
+  pembebanan: 'GG 8130', kotaTtd: 'Namrole', tanggalTtd: '2026-10-28', tanggalMulai: '2026-10-26', tanggalSelesai: '2026-10-27',
+  tempatTugas: [{ desaId: 'w', desa: 'Waelikut', kecamatan: 'Waesama' }, { desaId: 'm', desa: 'Waemasing', kecamatan: 'Waesama' }],
+  days: [
+    { date: '2026-10-26', desaId: 'w', rows: [
+      { jamMulai: '08:00', jamSelesai: '09:00', kegiatan: 'Koordinasi dengan Kepala Desa Waelikut', hasil: 'Izin KSA' },
+      { jamMulai: '09:00', jamSelesai: '10:00', kegiatan: 'Perjalanan dari Desa Waelikut ke Desa Waemasing', hasil: 'Naik motor' }] },
+    { date: '2026-10-27', desaId: 'm', rows: [{ jamMulai: '08:00', jamSelesai: '12:00', kegiatan: 'Pencacahan di Desa Waemasing', hasil: '' }] },
+  ],
+  fotoSections: [
+    { desaId: 'w', judul: 'Dokumentasi Kegiatan Pendataan di Desa Waelikut', groups: [{ judul: 'Sampai di Desa Waelikut', photos: [{ id: 'p1', order: 1 }] }] },
+    { desaId: null, judul: 'Bagian Tambahan (Transport)', custom: true, groups: [{ judul: '', photos: [{ id: 'p2', order: 1 }] }] },
+  ],
+  driveFiles: { p1: 'd1' }, pdfFileId: 'pdf1', pdfUpdatedAt: 'x',
+});
+
+test('copyReport keeps the activity, clears what belongs to one trip, turns desa names into placeholders', async () => {
+  const { copyReport } = await import('../js/lib/report-model.js');
+  const c = copyReport(sourceReport(), { id: 'new', userId: 'b', userName: 'Petugas B', today: '2026-11-02' });
+  assert.equal(c.id, 'new'); assert.equal(c.userId, 'b'); assert.equal(c.userName, 'Petugas B');
+  assert.equal(c.status, 'draft');
+  assert.deepEqual([c.jenis, c.kegiatan, c.namaSurvei, c.pembebanan, c.kotaTtd], ['perjadin', 'Melakukan Pendataan KSA Tahun 2026', 'KSA', 'GG 8130', 'Namrole']);
+  assert.deepEqual([c.nomorSurat, c.tanggalMulai, c.tanggalSelesai, c.tanggalTtd], ['', '', '', '2026-11-02']);
+  assert.deepEqual(c.tempatTugas, []);
+  assert.deepEqual(c.days, []);
+  assert.equal(c.pdfFileId, null);
+  assert.equal(c.driveFiles, undefined);
+  assert.deepEqual(c.templateDays.map((d) => d.rows.map((r) => r.kegiatan)), [
+    ['Koordinasi dengan Kepala Desa {desa}', 'Perjalanan dari Desa {desa} ke Desa {desaBerikut}'],
+    ['Pencacahan di Desa {desa}']]);
+  assert.equal(c.templateDays[0].rows[0].jamMulai, '08:00');
+  assert.deepEqual(c.fotoSections, [{ desaId: null, judul: 'Bagian Tambahan (Transport)', custom: true, groups: [{ judul: '', photos: [] }] }]);
+});
+
+test('syncDays places template rows on new days by position', async () => {
+  const { syncDays } = await import('../js/lib/report-model.js');
+  const tpl = [{ rows: [{ kegiatan: 'A' }] }, { rows: [{ kegiatan: 'B' }] }];
+  const { days } = syncDays([], '2026-11-03', '2026-11-05', 'x', tpl);
+  assert.deepEqual(days.map((d) => d.rows.map((r) => r.kegiatan)), [['A'], ['B'], []]);
+  days[0].rows[0].kegiatan = 'ubah';
+  assert.equal(tpl[0].rows[0].kegiatan, 'A', 'template rows are copied');
+});
+
+test('fillRowPlaceholders fills {desa}, {desaBerikut} per day once desa is known', async () => {
+  const { fillRowPlaceholders } = await import('../js/lib/report-model.js');
+  const r = {
+    namaSurvei: 'KSA',
+    tempatTugas: [{ desaId: 'h', desa: 'Hote', kecamatan: 'Waesama' }, { desaId: 'o', desa: 'Oki', kecamatan: 'Namrole' }],
+    days: [{ desaId: 'h', rows: [{ kegiatan: 'Dari Desa {desa} ke Desa {desaBerikut}', hasil: '{survei}' }] },
+      { desaId: 'o', rows: [{ kegiatan: 'Di Desa {desa}', hasil: '' }] },
+      { desaId: null, rows: [{ kegiatan: 'Desa {desa}', hasil: '' }] }],
+  };
+  fillRowPlaceholders(r);
+  assert.deepEqual(r.days.map((d) => d.rows[0].kegiatan), ['Dari Desa Hote ke Desa Oki', 'Di Desa Oki', 'Desa {desa}']);
+  assert.equal(r.days[0].rows[0].hasil, 'KSA');
+});
+
+test('retargetDayDesa swaps the old desa name for the new one in that day and in the previous trip row', async () => {
+  const { retargetDayDesa } = await import('../js/lib/report-model.js');
+  const r = {
+    tempatTugas: [{ desaId: 'h', desa: 'Hote', kecamatan: 'Waesama' }, { desaId: 'o', desa: 'Oki', kecamatan: 'Namrole' }, { desaId: 'l', desa: 'Leksula', kecamatan: 'Leksula' }],
+    days: [{ desaId: 'h', rows: [{ kegiatan: 'Dari Desa Hote ke Desa Oki', hasil: '' }] },
+      { desaId: 'o', rows: [{ kegiatan: 'Koordinasi dengan Kepala Desa Oki', hasil: 'Desa Oki aman' }] }],
+  };
+  retargetDayDesa(r, 1, 'l');
+  assert.equal(r.days[1].desaId, 'l');
+  assert.equal(r.days[1].rows[0].kegiatan, 'Koordinasi dengan Kepala Desa Leksula');
+  assert.equal(r.days[1].rows[0].hasil, 'Desa Leksula aman');
+  assert.equal(r.days[0].rows[0].kegiatan, 'Dari Desa Hote ke Desa Leksula');
+});
+
+test('copyReport of a copy (sent payload, no days yet) keeps its template rows', async () => {
+  const { copyReport } = await import('../js/lib/report-model.js');
+  const payload = copyReport(sourceReport(), { id: null, userId: null, userName: null, today: null });
+  const c = copyReport(payload, { id: 'n2', userId: 'c', userName: 'C', today: '2026-11-05' });
+  assert.deepEqual(c.templateDays, payload.templateDays);
+  assert.equal(c.userId, 'c');
+  assert.equal(c.tanggalTtd, '2026-11-05');
+});

@@ -31,3 +31,48 @@ test('extractNamaSurvei', () => {
   assert.equal(extractNamaSurvei('Pendataan Survei Komoditas Strategis (VKOMSTRAT2026) Triwulan III Tahun 2026'),
     'Survei Komoditas Strategis (VKOMSTRAT2026) Triwulan III');
 });
+
+test('chainJam: next start empty is filled silently', async () => {
+  const { chainJam } = await import('../js/lib/text.js');
+  const rows = [{ jamMulai: '08:00', jamSelesai: '09:28' }, { jamMulai: '', jamSelesai: '' }];
+  assert.deepEqual(chainJam(rows, 0, ''), { action: 'fill' });
+  assert.deepEqual(chainJam(rows, 0, '09:00'), { action: 'fill' });
+});
+
+test('chainJam: later rows with times ask to shift by the delta', async () => {
+  const { chainJam } = await import('../js/lib/text.js');
+  const rows = [{ jamMulai: '08:00', jamSelesai: '09:45' }, { jamMulai: '09:28', jamSelesai: '10:00' }];
+  assert.deepEqual(chainJam(rows, 0, '09:28'), { action: 'ask', menit: 17 });
+  const back = [{ jamMulai: '08:00', jamSelesai: '09:00' }, { jamMulai: '09:28', jamSelesai: '' }, { jamMulai: '', jamSelesai: '11:00' }];
+  assert.deepEqual(chainJam(back, 0, '09:28'), { action: 'ask', menit: -28 });
+});
+
+test('chainJam: next start still chained and nothing else timed follows along silently', async () => {
+  const { chainJam } = await import('../js/lib/text.js');
+  const rows = [{ jamMulai: '08:00', jamSelesai: '09:45' }, { jamMulai: '09:28', jamSelesai: '' }];
+  assert.deepEqual(chainJam(rows, 0, '09:28'), { action: 'fill' });
+});
+
+test('chainJam: no effect on last row, unchanged, cleared, or manual start without old value', async () => {
+  const { chainJam } = await import('../js/lib/text.js');
+  const one = [{ jamMulai: '08:00', jamSelesai: '09:00' }];
+  assert.deepEqual(chainJam(one, 0, '08:30'), { action: 'none' });
+  const two = [{ jamMulai: '08:00', jamSelesai: '09:00' }, { jamMulai: '09:30', jamSelesai: '10:00' }];
+  assert.deepEqual(chainJam(two, 0, '09:00'), { action: 'none' });
+  assert.deepEqual(chainJam(two, 0, ''), { action: 'none' });
+  const cleared = [{ jamMulai: '08:00', jamSelesai: '' }, { jamMulai: '', jamSelesai: '' }];
+  assert.deepEqual(chainJam(cleared, 0, '09:00'), { action: 'none' });
+});
+
+test('shiftJam moves later rows and clamps within the day', async () => {
+  const { shiftJam } = await import('../js/lib/text.js');
+  const rows = [{ jamMulai: '08:00', jamSelesai: '09:45' }, { jamMulai: '09:28', jamSelesai: '10:00' }, { jamMulai: '', jamSelesai: '23:50' }];
+  const r = shiftJam(rows, 1, 17);
+  assert.deepEqual(r.rows.map((x) => [x.jamMulai, x.jamSelesai]), [['08:00', '09:45'], ['09:45', '10:17'], ['', '23:59']]);
+  assert.equal(r.clamped, true);
+  assert.equal(rows[1].jamMulai, '09:28', 'input not mutated');
+  const early = shiftJam([{ jamMulai: '00:10', jamSelesai: '01:00' }], 0, -30);
+  assert.deepEqual(early.rows[0], { jamMulai: '00:00', jamSelesai: '00:30' });
+  assert.equal(early.clamped, true);
+  assert.equal(shiftJam(rows, 1, 5).clamped, false);
+});

@@ -2,7 +2,7 @@
 // Editor memegang salinan laporan; setiap perubahan lewat ctx.change() lalu disimpan setelah 2 detik.
 import { html, icon, mount, on, toast, debounce } from '../ui.js';
 import { state } from '../state.js';
-import { newReport, sameContent } from '../lib/report-model.js';
+import { newReport, sameContent, copyReport } from '../lib/report-model.js';
 import { newReportId, createReport, saveReport, watchReport, watchMaster } from '../services/data.js';
 import { appPage } from './layout.js';
 import * as identitas from './step-identitas.js';
@@ -30,9 +30,11 @@ const content = ({ createdAt, updatedAt, pdfUpdatedAt, ...rest }) => rest;
 const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 // #/laporan/baru: buat draft (tersimpan di cache lokal walau offline) lalu buka editornya.
-export function createAndOpen() {
+// src (opsional): laporan yang disalin, milik sendiri atau petugas lain (lihat copyReport).
+export function createAndOpen(src) {
   const id = newReportId();
-  createReport(newReport({ id, userId: state.user.uid, userName: state.profile.fullName, today: localToday() }))
+  const who = { id, userId: state.user.uid, userName: state.profile.fullName, today: localToday() };
+  createReport(src ? copyReport(src, who) : newReport(who))
     .catch((e) => console.error('Gagal membuat laporan:', e));
   location.replace(`#/laporan/${id}/edit`);
 }

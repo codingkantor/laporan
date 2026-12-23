@@ -201,7 +201,7 @@ var ACTIONS = {
   },
 
   getFile: function (b, ctx) {
-    var r = readReport(b.reportId, ctx); // aturan Firestore: pemilik atau admin
+    var r = readReport(b.reportId, ctx); // aturan Firestore: pemilik, admin, atau petugas disetujui (baca saja)
     if (referencedIds(r).indexOf(b.driveFileId) < 0) fail('FORBIDDEN', 'File bukan bagian laporan ini');
     var file = DriveApp.getFileById(b.driveFileId);
     if (!belongsToReport(file, r)) fail('FORBIDDEN', 'File bukan bagian laporan ini');

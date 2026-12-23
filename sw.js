@@ -1,7 +1,7 @@
 // Service worker Lapor Jejak: aplikasi tetap terbuka tanpa sinyal (blueprint §5).
 // File aplikasi disimpan saat pemasangan, lalu disajikan dari cache sambil diperbarui di latar
-// (deploy baru terpakai pada pembukaan berikutnya). Naikkan CACHE_VERSION bila daftar file berubah besar.
-const CACHE_VERSION = 'v1';
+// (deploy baru terpakai pada pembukaan berikutnya, atau lewat tombol sinkron). Naikkan versi setiap deploy.
+const CACHE_VERSION = '1.1.0'; // sama dengan js/version.js dan version.json
 const APP_CACHE = `lj-app-${CACHE_VERSION}`;
 
 // Setiap file yang dimuat browser wajib ada di sini (diperiksa tests/sw.test.js).
@@ -37,9 +37,11 @@ const FILES = [
   'js/services/idb.js',
   'js/services/images.js',
   'js/services/pdf.js',
+  'js/services/sync.js',
   'js/services/uploads.js',
   'js/state.js',
   'js/ui.js',
+  'js/version.js',
   'js/vendor/jspdf.plugin.autotable.min.js',
   'js/vendor/jspdf.umd.min.js',
   'js/vendor/signature_pad.mjs',
@@ -53,6 +55,7 @@ const FILES = [
   'js/views/profile.js',
   'js/views/report-editor.js',
   'js/views/report-view.js',
+  'js/views/report-share.js',
   'js/views/reports-list.js',
   'js/views/step-foto.js',
   'js/views/step-identitas.js',
@@ -98,6 +101,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.href.startsWith('https://www.gstatic.com/firebasejs/')) { e.respondWith(cacheFirst(req)); return; }
   if (url.origin !== self.location.origin) return; // Firestore, Auth, Apps Script: selalu ke jaringan
+  if (url.pathname.endsWith('/version.json')) return; // cek pembaruan selalu ke jaringan
   // Navigasi (rute hash) selalu ke index.html.
   const key = req.mode === 'navigate' ? new URL('index.html', self.registration.scope).href : url.origin + url.pathname;
   e.respondWith(staleWhileRevalidate(req, key));

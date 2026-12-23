@@ -2,7 +2,7 @@
 // deps = { jsPDF, autoTable } diinjeksi: di browser dari js/vendor (UMD), di tes dari node_modules.
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
-import { buildKegiatanBody, photoRows } from '../lib/pdf-layout.js';
+import { buildKegiatanBody, photoRows, pageRule } from '../lib/pdf-layout.js';
 
 const PAGE_W = 210, PAGE_H = 297, M = 20, CONTENT_W = PAGE_W - 2 * M, BOTTOM = PAGE_H - M;
 const LINE = { lineColor: [0, 0, 0], lineWidth: 0.2 };
@@ -63,12 +63,20 @@ export function generatePdf(report, profile, images, { jsPDF, autoTable }) {
   if (sections.length) {
     doc.addPage();
     y = M;
+    const newPage = () => { if (y > M) { doc.addPage(); y = M; } };
+    let blank = false; // sisa halaman sebelumnya sengaja dikosongkan (kwitansi)
     for (const s of sections) {
+      const groups = s.groups.filter((x) => x.photos?.length);
+      if (blank || pageRule(s, groups[0]).newPage) newPage();
+      blank = false;
       if (y + 30 > BOTTOM) { doc.addPage(); y = M; }
       doc.setFont('times', 'bold').setFontSize(12);
       y = writeCentered(doc, s.judul, y);
       y += 2;
-      for (const g of s.groups.filter((x) => x.photos?.length)) {
+      for (const [gi, g] of groups.entries()) {
+        const rule = pageRule(s, g);
+        if (gi > 0 && (blank || rule.newPage)) newPage();
+        blank = rule.blankAfter;
         const photos = [...g.photos].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
         photoRows(photos.length).forEach((idx, rowNo) => {
           const single = idx.length === 1;

@@ -90,6 +90,11 @@ Bila `Code.gs` diubah kemudian: **Deploy → Manage deployments → Edit → Ver
    Alamat aplikasi: `https://<akun>.github.io/<repo>/`.
 5. Firebase Console → **Authentication → Settings → Authorized domains → Add domain** → `<akun>.github.io`.
 
+**Setiap memperbarui aplikasi (deploy):** naikkan nomor versi di tiga tempat dengan nilai yang sama,
+lalu commit dan push: `js/version.js` (`APP_VERSION`), `version.json`, dan `sw.js` (`CACHE_VERSION`).
+Petugas yang menekan tombol sinkron (panah melingkar) akan ditawari **Muat Ulang** ke versi baru.
+`npm test` gagal bila ketiganya tidak sama.
+
 ### 4. Admin pertama dan data awal
 
 1. Buka aplikasi, **Masuk dengan Google** memakai akun pribadi, isi nama lengkap dan tanda tangan.
@@ -99,7 +104,9 @@ Bila `Code.gs` diubah kemudian: **Deploy → Manage deployments → Edit → Ver
 4. Muat ulang aplikasi; menu **Admin** muncul. Lalu isi data awal:
    - **Desa & Kecamatan → Isi data awal** (81 desa, 6 kecamatan). Perubahan berikutnya bisa lewat
      **Impor Daftar Desa** (tempel dari Excel master wilayah BPS; desa yang sudah ada dilewati).
-   - **Template Kegiatan → Isi data awal** (8 template).
+   - **Template Kegiatan → Isi data awal** (8 template). Template perjalanan memakai `{desaBerikut}`
+     (desa hari berikutnya); kalau template sudah terisi sebelum versi 1.1.0, ubah teksnya menjadi
+     `Perjalanan dari Desa {desa} ke Desa {desaBerikut}`.
    - **Kategori Foto → Isi data awal** (5 kategori).
 5. Petugas yang mendaftar muncul di **Persetujuan Petugas**; centang lalu **Setujui terpilih**.
 
@@ -116,7 +123,8 @@ Bila `Code.gs` diubah kemudian: **Deploy → Manage deployments → Edit → Ver
 - **Buat Laporan Baru** → *Foto Surat Tugas* (atau isi manual) → pilih desa dan tanggal → kartu per hari
   terbentuk otomatis → isi kegiatan (bisa dari template) → foto per desa → **Unduh & Simpan PDF**.
 - Tanpa sinyal: semua tetap tersimpan di perangkat. Foto, PDF, dan foto surat tugas dikirim otomatis saat
-  ada sinyal (lihat tanda *Menunggu sinyal* / *Tersimpan di Drive*).
+  ada sinyal (lihat tanda *Menunggu sinyal* / *Tersimpan di Drive*). Tombol panah melingkar di atas
+  mengirim data sekarang juga dan mengecek versi aplikasi baru.
 - Pasang ke layar utama HP: menu Chrome → **Tambahkan ke layar utama**.
 - Mengedit laporan yang sudah *Selesai* mengembalikannya ke *Draft*; buat PDF lagi untuk menimpa PDF di Drive.
 
