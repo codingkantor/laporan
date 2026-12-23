@@ -105,7 +105,7 @@ editor Apps Script lalu **Deploy → Manage deployments → Edit → Version: Ne
 
 ### 4. Admin pertama dan data awal
 
-1. Buka aplikasi, **Masuk dengan Google** memakai akun pribadi, isi nama lengkap dan tanda tangan.
+1. Buka aplikasi, **Masuk dengan Google** memakai akun pribadi, isi nama lengkap. Tanda tangan opsional: bila kosong, PDF menyisakan ruang untuk tanda tangan manual.
 2. Firebase Console → **Authentication → Users** → salin **User UID** akun tersebut.
 3. **Firestore Database → Start collection** `config` → Document ID `admins` → field `uids` bertipe
    **array** berisi UID tadi (string).

@@ -69,12 +69,12 @@ test('buildFotoSections orders categories by urutan', () => {
   assert.deepEqual(out[0].groups[0].photos, []);
 });
 
-test('validateReport lists empty day and missing signature', () => {
+test('validateReport lists empty day; no signature is fine (signed by hand)', () => {
   const r = newReport({ id: 'r1', userId: 'u', userName: 'N', today: '2026-09-16' });
   r.days = [{ date: '2026-09-07', desaId: null, rows: [] }];
-  const w = validateReport(r, { signature: '' });
+  const w = validateReport(r);
   assert.ok(w.includes('Hari Senin, 07 September 2026 belum berisi kegiatan'));
-  assert.ok(w.some((m) => /tanda tangan/i.test(m)));
+  assert.ok(!w.some((m) => /tanda tangan/i.test(m)));
   assert.ok(w.some((m) => /Nomor Surat Tugas/.test(m)));
 });
 
@@ -83,7 +83,7 @@ test('validateReport ok for complete report', () => {
   Object.assign(r, { nomorSurat: 'T-1', kegiatan: 'K', pembebanan: 'GG', tanggalMulai: '2026-09-07', tanggalSelesai: '2026-09-07',
     tempatTugas: [{ desaId: 'd', desa: 'Hote', kecamatan: 'Waesama' }],
     days: [{ date: '2026-09-07', desaId: 'd', rows: [{ kegiatan: 'x' }] }] });
-  assert.deepEqual(validateReport(r, { signature: 'data:image/png;base64,AA' }), []);
+  assert.deepEqual(validateReport(r), []);
 });
 
 test('bulanOf', () => {
@@ -296,6 +296,6 @@ test('validateReport warns when a code cannot be filled (day without a place)', 
   r.tempatTugas = [{ desaId: 'w', desa: 'Waelo', kecamatan: 'Namrole' }];
   r.days = [{ date: '2026-12-23', desaId: null, rows: [{ kegiatan: 'Menuju {tempat}', hasil: '' }] },
     { date: '2026-12-24', desaId: 'w', rows: [{ kegiatan: 'Di {tempat}', hasil: '' }] }];
-  const w = validateReport(r, { signature: 'x' }).filter((x) => x.includes('{'));
+  const w = validateReport(r).filter((x) => x.includes('{'));
   assert.deepEqual(w, ['Hari Rabu, 23 Desember 2026 masih berisi kode {tempat}; pilih Tempat tugas hari ini']);
 });

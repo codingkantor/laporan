@@ -61,7 +61,7 @@ const WAJIB = [
   ['pembebanan', 'Pembebanan Anggaran'],
 ];
 
-export function validateReport(r, profile) {
+export function validateReport(r) {
   const w = [];
   for (const [key, label] of WAJIB) {
     const v = r[key];
@@ -76,7 +76,6 @@ export function validateReport(r, profile) {
       : kode?.[1].endsWith('Berikut') ? 'pilih Tempat tugas hari berikutnya' : 'pilih Tempat tugas hari ini';
     if (kode) w.push(`Hari ${formatHariTanggal(d.date)} masih berisi kode ${kode[0]}; ${saran}`);
   });
-  if (!profile?.signature) w.push('Tanda tangan belum dibuat (isi di halaman Profil)');
   return w;
 }
 

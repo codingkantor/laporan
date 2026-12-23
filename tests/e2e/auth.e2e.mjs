@@ -13,21 +13,35 @@ test('login → onboarding → menunggu → disetujui admin → beranda', async 
   const uid = await signIn(page, 'marvel@example.com', 'marvel');
   await page.getByText('Lengkapi Profil').waitFor();
 
+  // Tanda tangan opsional: dokumen boleh ditandatangani manual.
   await page.fill('input[name=fullName]', 'Marvel Jisen Solissa');
-  await page.getByRole('button', { name: 'Simpan Profil' }).click();
-  await page.getByText('Tanda tangan belum digambar.').waitFor();
-
-  await drawSignature(page);
   await page.getByRole('button', { name: 'Simpan Profil' }).click();
   await page.getByText('Menunggu Persetujuan Admin').waitFor();
 
   const doc = await waitDoc(`users/${uid}`);
   assert.equal(doc.fields.status.stringValue, 'menunggu');
-  assert.match(doc.fields.signature.stringValue, /^data:image\/png;base64,/);
+  assert.equal(doc.fields.signature.stringValue, '');
 
   // Admin menyetujui → halaman pindah sendiri ke beranda.
-  await ownerSet(`users/${uid}`, { fullName: 'Marvel Jisen Solissa', signature: doc.fields.signature.stringValue, status: 'disetujui' });
+  await ownerSet(`users/${uid}`, { fullName: 'Marvel Jisen Solissa', signature: '', status: 'disetujui' });
   await page.getByText('Halo, Marvel Jisen Solissa').waitFor();
+});
+
+test('profil: tanda tangan bisa digambar lalu dikosongkan lagi', async () => {
+  const { page } = await newPage(env.browser);
+  const uid = await signIn(page, 'ttd@example.com', 'ttd');
+  await ownerSet(`users/${uid}`, { fullName: 'Petugas Ttd', signature: '', status: 'disetujui' });
+  await page.getByText('Halo, Petugas Ttd').waitFor();
+  await page.goto('http://127.0.0.1:5050/?emulator#/profil');
+  await page.getByText('Tanda Tangan Digital (opsional)').waitFor();
+
+  await drawSignature(page);
+  await page.getByRole('button', { name: 'Simpan Profil' }).click();
+  await waitDoc(`users/${uid}`, (d) => d.fields.signature.stringValue.startsWith('data:image/png;base64,'));
+
+  await page.getByRole('button', { name: 'Bersihkan' }).click();
+  await page.getByRole('button', { name: 'Simpan Profil' }).click();
+  await waitDoc(`users/${uid}`, (d) => d.fields.signature.stringValue === '');
 });
 
 test('pending user cannot open beranda directly', async () => {

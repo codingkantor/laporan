@@ -40,7 +40,7 @@ export function renderProfile(el, { onboarding = false } = {}) {
         <h1 class="font-headline text-headline-md">${onboarding ? 'Lengkapi Profil' : 'Profil & Tanda Tangan'}</h1>
         ${isAdmin() ? html`<span class="chip-done">${icon('admin_panel_settings', 'text-[14px]')}Admin</span>` : p ? STATUS[p.status] || '' : ''}
       </div>
-      <p class="text-body-md text-light-on-surface-variant">Nama lengkap dan tanda tangan Anda otomatis ditempel di halaman akhir setiap laporan PDF.</p>
+      <p class="text-body-md text-light-on-surface-variant">Nama lengkap Anda tercetak di halaman akhir setiap laporan PDF, begitu pula tanda tangan bila diisi.</p>
     </section>
     <form data-form class="card flex flex-col gap-gutter-lg p-gutter-lg">
       <label class="flex flex-col gap-gutter-xs"><span class="field-label">Nama Lengkap (untuk PDF)</span>
@@ -49,12 +49,13 @@ export function renderProfile(el, { onboarding = false } = {}) {
       <label class="flex flex-col gap-gutter-xs"><span class="field-label">Email Akun Google</span>
         <input disabled class="field cursor-not-allowed bg-light-surface-container-low text-light-on-surface-variant" value="${u.email || ''}"></label>
       <div class="flex flex-col gap-gutter-sm">
-        <div class="flex items-center justify-between"><span class="field-label">Tanda Tangan Digital</span>
+        <div class="flex items-center justify-between"><span class="field-label">Tanda Tangan Digital (opsional)</span>
           <button type="button" data-act="clear" class="btn-sm btn rounded bg-light-surface-container-low text-light-error hover:bg-light-error-container">${icon('ink_eraser', 'text-[16px]')}Bersihkan</button></div>
         <div class="relative h-44 w-full rounded border-2 border-dashed border-light-outline-variant bg-light-surface">
           <canvas data-sig class="absolute inset-0 h-full w-full touch-none" aria-label="Area tanda tangan"></canvas>
           <span data-hint class="pointer-events-none absolute inset-x-0 bottom-2 text-center text-body-sm text-light-on-surface-variant">Goreskan jari atau mouse di area ini</span>
         </div>
+        <span class="text-body-sm text-light-on-surface-variant">Boleh dikosongkan: PDF menyisakan ruang di atas nama untuk tanda tangan manual. Tekan Bersihkan lalu Simpan Profil untuk menghapus tanda tangan tersimpan.</span>
       </div>
       <button class="btn-primary w-full">${icon('save')}Simpan Profil</button>
     </form>
@@ -99,7 +100,6 @@ export function renderProfile(el, { onboarding = false } = {}) {
     const fullName = new FormData(e.target).get('fullName').trim();
     const signature = changed ? trimmedPng(canvas) : p?.signature || '';
     if (!fullName) return toast('Nama lengkap wajib diisi.', 'error');
-    if (!signature) return toast('Tanda tangan belum digambar.', 'error');
     // Tidak ditunggu: saat offline promise baru selesai setelah tersinkron.
     saveProfile(u.uid, { fullName, signature, email: u.email || '', photoURL: u.photoURL || '' }, p, isAdmin())
       .catch((err) => toast(`Gagal menyimpan profil: ${err.code || err.message}`, 'error'));

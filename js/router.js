@@ -18,7 +18,7 @@ export function guard(r) {
   if (r.public) return null;
   if (!state.user) return '/login';
   const p = state.profile;
-  if (!p || !p.fullName || !p.signature) return '/onboarding';
+  if (!p || !p.fullName) return '/onboarding'; // tanda tangan opsional: dokumen boleh ditandatangani manual
   if (!isApproved() && !r.allowPending) return '/menunggu';
   if (r.admin && !isAdmin()) return '/';
   return null;

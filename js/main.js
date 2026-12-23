@@ -87,7 +87,7 @@ subscribe(() => {
 subscribe(() => {
   const path = location.hash.replace(/^#/, '');
   const p = state.profile;
-  const complete = p && p.fullName && p.signature;
+  const complete = p && p.fullName;
   // Keluar dari layar login/onboarding/menunggu begitu syaratnya terpenuhi.
   if (state.user && path === '/login') return navigate('/');
   if (complete && path === '/onboarding') return navigate('/');

@@ -54,7 +54,7 @@ export function a4(r, profile) {
 
 export function view(ctx) {
   const r = ctx.report;
-  const warnings = validateReport(r, state.profile);
+  const warnings = validateReport(r);
   const pdfState = r.status === 'selesai'
     ? (r.pdfFileId ? html`<span class="chip-done">${icon('cloud_done', 'text-[14px]')}PDF tersimpan di Drive</span>` : html`<span class="chip-wait">${icon('cloud_upload', 'text-[14px]')}PDF menunggu diunggah</span>`)
     : html`<span class="chip-draft">Draft</span>`;
@@ -90,7 +90,7 @@ const makePdf = (ctx) => savePdf(ctx.report, () => ctx.change((x) => { x.status 
 // Buat PDF dari data terkini, unduh, lalu kirim ke Drive kantor (dipakai editor dan tombol Unduh PDF di kartu).
 // onMade dipanggil setelah PDF diunduh, sebelum dikirim.
 export async function savePdf(r, onMade) {
-  const warnings = validateReport(r, state.profile);
+  const warnings = validateReport(r);
   if (warnings.length && !(await confirmDialog(`Masih ada yang perlu diperiksa:\n• ${warnings.join('\n• ')}\n\nTetap buat PDF?`, { ok: 'Tetap buat PDF' }))) return;
 
   // Gambar: lokal dulu, lalu Drive. PDF tidak dibuat bila ada foto yang tidak tersedia.
