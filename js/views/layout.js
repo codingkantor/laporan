@@ -16,7 +16,7 @@ export const syncButton = (cls = 'hover:bg-white/10') => html`<button type="butt
   aria-label="Sinkronkan data dan cek pembaruan" title="Sinkronkan data dan cek pembaruan">${icon('refresh')}</button>`;
 const headerRight = () => html`<div class="flex shrink-0 items-center gap-1">${syncButton()}${netChip()}</div>`;
 
-export function appHeader({ title, subtitle, back, step } = {}) {
+export function appHeader({ title, subtitle, back, step } = {}, sidebar = false) {
   if (title) {
     return html`<header class="sticky top-0 z-20 flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
       <div class="flex min-w-0 items-center gap-gutter-md">
@@ -28,7 +28,7 @@ export function appHeader({ title, subtitle, back, step } = {}) {
     </header>`;
   }
   return html`<header class="sticky top-0 z-20 flex items-center justify-between gap-gutter-sm bg-light-primary px-gutter-lg py-gutter-md text-light-on-primary">
-    <a href="#/" class="flex items-center gap-gutter-md">${logo()}
+    <a href="#/" class="flex items-center gap-gutter-md ${sidebar ? 'lg:invisible' : ''}">${logo()}
       <div class="flex flex-col"><span class="font-headline text-title-md">Lapor Jejak</span>
         <span class="font-body text-body-sm text-light-primary-container">BPS Kab. Buru Selatan</span></div></a>
     ${headerRight()}
@@ -41,23 +41,46 @@ const NAV = [
   ['#/profil', 'person', 'Profil'],
 ];
 
+const navItems = () => (isAdmin() ? [...NAV, ['#/admin', 'admin_panel_settings', 'Admin']] : NAV);
+
+// HP: menu bawah mengambang berbentuk kapsul (seperti WhatsApp); menu aktif diberi latar kapsul.
 export function bottomNav(active) {
-  const items = isAdmin() ? [...NAV, ['#/admin', 'admin_panel_settings', 'Admin']] : NAV;
-  return html`<nav aria-label="Navigasi utama" class="fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-md gap-gutter-sm border-t border-light-outline-variant bg-light-surface-container-lowest px-gutter-lg py-gutter-sm" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
+  const items = navItems();
+  return html`<nav aria-label="Navigasi utama" class="fixed inset-x-3 bottom-3 z-20 mx-auto grid max-w-[26rem] gap-1 rounded-full border border-light-outline-variant bg-light-surface-container-lowest/90 p-1.5 shadow-lg backdrop-blur lg:hidden" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
     ${items.map(([href, ic, label]) => {
       const on = href === active;
-      return html`<a href="${href}" ${on ? html`aria-current="page"` : ''} class="flex flex-col items-center justify-center rounded py-1 ${on ? 'text-light-primary' : 'text-light-on-surface-variant hover:text-light-primary'}">
+      return html`<a href="${href}" ${on ? html`aria-current="page"` : ''} class="flex flex-col items-center justify-center rounded-full py-1.5 ${on ? 'bg-light-secondary-container text-light-on-secondary-container' : 'text-light-on-surface-variant hover:text-light-primary'}">
         ${icon(ic, `text-[22px] ${on ? 'icon-fill' : ''}`)}<span class="font-label text-label-sm">${label}</span></a>`;
     })}
   </nav>`;
 }
 
-// Halaman petugas (mobile-first, lebar maks 28rem).
+// PC (≥1024 px): menu yang sama di samping kiri, gaya Panel Admin.
+function sideNav(active) {
+  return html`<aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-gutter-lg bg-light-primary p-gutter-lg text-light-on-primary lg:flex">
+    <a href="#/" class="flex items-center gap-gutter-md">${logo('w-10 h-10')}
+      <div class="flex flex-col"><span class="font-headline text-title-lg">Lapor Jejak</span><span class="text-body-sm text-light-primary-container">BPS Kab. Buru Selatan</span></div></a>
+    <nav aria-label="Navigasi utama" class="flex flex-col gap-gutter-xs">
+      ${navItems().map(([href, ic, label]) => {
+        const on = href === active;
+        return html`<a href="${href}" ${on ? html`aria-current="page"` : ''} class="flex items-center gap-gutter-md rounded px-gutter-md py-gutter-sm font-label text-label-lg ${on ? 'bg-light-secondary text-light-on-secondary' : 'text-light-on-primary hover:bg-white/10'}">
+          ${icon(ic, on ? 'icon-fill' : '')}${label}</a>`;
+      })}
+    </nav>
+  </aside>`;
+}
+
+// Halaman petugas: di HP satu kolom selebar layar; di PC menu samping dan isi melebar (maks 72rem).
+// active === null: tanpa menu (onboarding, editor, lihat laporan).
 export function appPage(active, body, headerOpts) {
-  return html`<div class="mx-auto flex min-h-screen max-w-md flex-col bg-light-surface pb-24">
-    ${appHeader(headerOpts)}
-    <main class="flex flex-1 flex-col gap-gutter-xl px-gutter-lg py-gutter-lg">${body}</main>
-    ${active !== null ? bottomNav(active) : ''}
+  const nav = active !== null;
+  return html`<div class="min-h-screen bg-light-surface lg:flex">
+    ${nav ? sideNav(active) : ''}
+    <div class="mx-auto flex min-h-screen w-full min-w-0 max-w-md flex-1 flex-col pb-28 lg:max-w-none">
+      ${appHeader(headerOpts, nav)}
+      <main class="flex w-full flex-1 flex-col gap-gutter-xl px-gutter-lg py-gutter-lg lg:mx-auto lg:max-w-6xl lg:px-gutter-xl">${body}</main>
+    </div>
+    ${nav ? bottomNav(active) : ''}
   </div>`;
 }
 

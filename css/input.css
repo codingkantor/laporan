@@ -20,6 +20,10 @@
 .icon-fill { font-variation-settings: 'FILL' 1; }
 [hidden] { display: none !important; }
 
+/* Di HP, huruf kotak isian di bawah 16px membuat browser (terutama iPhone) memperbesar halaman saat mengetik.
+   !important agar menang atas kelas ukuran huruf (text-body-sm dsb.). */
+input:not([type=checkbox]):not([type=radio]), textarea, select { font-size: max(16px, 1em) !important; }
+
 @layer components {
   .btn { @apply inline-flex items-center justify-center gap-gutter-sm rounded px-gutter-lg py-gutter-md font-label text-label-lg transition-colors duration-state-change disabled:opacity-50; }
   .btn-primary { @apply btn bg-light-primary text-light-on-primary hover:bg-light-primary/90; }

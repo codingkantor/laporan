@@ -107,7 +107,7 @@ export function renderReportsList(el) {
         <h1 class="font-headline text-headline-md">Laporan Saya</h1>
         <a href="#/laporan/baru" class="btn-sm btn-primary">${icon('add', 'text-[18px]')}Buat</a>
       </div>
-      ${list.length ? html`<div class="flex flex-col gap-gutter-md" data-list>${list.map((r) => reportCard(r, pending.get(r.id), { full: true }))}</div>`
+      ${list.length ? html`<div class="grid gap-gutter-md lg:grid-cols-2 xl:grid-cols-3" data-list>${list.map((r) => reportCard(r, pending.get(r.id), { full: true }))}</div>`
         : html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Belum ada laporan.</p>`}`));
     bindCardActions(el.querySelector('main'), () => reports);
   };

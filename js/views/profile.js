@@ -38,7 +38,7 @@ export function renderProfile(el, { onboarding = false } = {}) {
     <section class="flex flex-col gap-gutter-xs">
       <div class="flex items-center justify-between gap-gutter-sm">
         <h1 class="font-headline text-headline-md">${onboarding ? 'Lengkapi Profil' : 'Profil & Tanda Tangan'}</h1>
-        ${p ? STATUS[p.status] || '' : ''}
+        ${isAdmin() ? html`<span class="chip-done">${icon('admin_panel_settings', 'text-[14px]')}Admin</span>` : p ? STATUS[p.status] || '' : ''}
       </div>
       <p class="text-body-md text-light-on-surface-variant">Nama lengkap dan tanda tangan Anda otomatis ditempel di halaman akhir setiap laporan PDF.</p>
     </section>
@@ -60,7 +60,7 @@ export function renderProfile(el, { onboarding = false } = {}) {
     </form>
     ${onboarding ? html`<button data-act="logout" class="text-center font-label text-label-md text-light-on-surface-variant underline">Keluar dan gunakan akun lain</button>`
       : html`<button type="button" data-act="logout" class="btn-danger w-full font-bold">${icon('logout')}Keluar</button>`}`;
-  mount(el, appPage(onboarding || !p || p.status !== 'disetujui' && !isAdmin() ? null : '#/profil', body));
+  mount(el, appPage(onboarding || !p || p.status !== 'disetujui' && !isAdmin() ? null : '#/profil', html`<div class="flex w-full flex-col gap-gutter-xl lg:max-w-2xl">${body}</div>`));
 
   const canvas = el.querySelector('[data-sig]');
   const pad = new SignaturePad(canvas, { penColor: '#173B67', minWidth: 1, maxWidth: 2.5 });
