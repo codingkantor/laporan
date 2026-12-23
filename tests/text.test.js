@@ -125,3 +125,15 @@ test('fillPlaceholders: {tempat} and {tempatBerikut} give the full place name', 
     'Berangkat menuju Dinas Pertanian, lalu ke Desa Waelo');
   assert.equal(fillPlaceholders('menuju {tempat}', {}), 'menuju {tempat}');
 });
+
+test('fillPlaceholders: tempat sebelumnya, and "Desa {desaSebelumnya}" becomes the full place name', () => {
+  const vars = { tempat: 'Desa Oki', desa: 'Oki', desaSebelumnya: 'Hote', tempatSebelumnya: 'Desa Hote', kecamatanSebelumnya: 'Waesama' };
+  assert.equal(fillPlaceholders('Perjalanan dari Desa {desaSebelumnya} (Kec. {kecamatanSebelumnya}) ke {tempat}', vars),
+    'Perjalanan dari Desa Hote (Kec. Waesama) ke Desa Oki');
+  assert.equal(fillPlaceholders('Kembali dari {tempatSebelumnya}', { tempatSebelumnya: 'Dinas Pertanian' }), 'Kembali dari Dinas Pertanian');
+});
+
+test('fillPlaceholders: letter case in a code does not matter', () => {
+  assert.equal(fillPlaceholders('ke Desa {desaberikut}, {SURVEI}', { tempatBerikut: 'Desa Waelo', desaBerikut: 'Waelo', survei: 'SKP' }), 'ke Desa Waelo, SKP');
+  assert.equal(fillPlaceholders('dari {tempatsebelumnya}', {}), 'dari {tempatSebelumnya}', 'unfilled code is shown in its proper spelling');
+});

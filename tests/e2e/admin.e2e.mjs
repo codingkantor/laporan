@@ -81,6 +81,7 @@ test('pantau laporan: filter bulan ini + status, lihat tanpa edit, PDF dari Driv
 
   const [popup] = await Promise.all([ctx.waitForEvent('page'), page.locator('[data-report="rA"] [data-pdf]').click()]);
   await popup.waitForLoadState().catch(() => {});
+  for (let i = 0; i < 50 && calls.at(-1)?.action !== 'getFile'; i++) await page.waitForTimeout(100); // tab PDF bisa terbuka sebelum gateway dipanggil
   assert.deepEqual([calls.at(-1).action, calls.at(-1).reportId, calls.at(-1).driveFileId], ['getFile', 'rA', 'pdf-A']);
 
   await page.locator('[data-report="rA"]').getByRole('link', { name: 'Lihat' }).click();

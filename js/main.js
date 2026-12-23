@@ -19,12 +19,14 @@ import { renderApprovals } from './views/admin-approvals.js';
 import { renderAdminReports } from './views/admin-reports.js';
 import { renderMaster } from './views/admin-master.js';
 import { renderAdmins } from './views/admin-admins.js';
+import { renderKodeHelp } from './views/kode-help.js';
 
 // ── Rute ───────────────────────────────────────────────────────────────
 route('/login', (el) => renderLogin(el), { public: true });
 route('/onboarding', (el) => renderProfile(el, { onboarding: true }), { allowPending: true, onboarding: true });
 route('/menunggu', (el) => renderPending(el), { allowPending: true });
 route('/profil', (el) => renderProfile(el), { allowPending: true });
+route('/kode', (el) => renderKodeHelp(el));
 route('/', (el) => renderHome(el));
 route('/laporan', (el) => renderReportsList(el));
 route('/laporan/baru', () => createAndOpen());

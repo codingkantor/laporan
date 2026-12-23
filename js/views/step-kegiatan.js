@@ -3,6 +3,7 @@ import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatHariTanggal } from '../lib/dates.js';
 import { retargetDayDesa, dayVars } from '../lib/report-model.js';
 import { fillPlaceholders, nextJamMulai, chainJam, shiftJam, namaTempat, KODE_RE } from '../lib/text.js';
+import { kodeHint } from './kode-help.js';
 
 const iconBtn = (attrs, ic, label, extra = '') => html`<button type="button" ${attrs} aria-label="${label}" title="${label}"
   class="rounded p-1.5 hover:bg-light-surface-container disabled:opacity-30 ${extra}">${icon(ic, 'text-[20px]')}</button>`;
@@ -60,6 +61,7 @@ export function view(ctx) {
     return html`<p class="card p-gutter-lg font-body text-body-md text-light-on-surface-variant">Isi Tanggal Tugas di langkah Identitas dulu; kartu per hari terbentuk otomatis.${n ? ` Kegiatan ${n} hari dari laporan yang disalin akan terpasang berurutan.` : ''}</p>`;
   }
   return html`${r.tempatTugas.length ? '' : html`<p class="rounded bg-light-warning-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-warning-container">Pilih Tempat Tugas di langkah Identitas agar desa per hari bisa dipilih.</p>`}
+    ${kodeHint()}
     ${r.days.map((d, i) => dayCard(d, i, r.tempatTugas, dayVars(r, i)))}`;
 }
 

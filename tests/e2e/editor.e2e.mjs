@@ -65,7 +65,7 @@ test('template keeps {desa} and shows it filled; shortening range asks before dr
   // Kode tetap di isian (ikut tempat hari itu bila diganti); hasil isinya tampil di bawahnya.
   assert.equal(await day1.locator('[data-k=kegiatan]').inputValue(), 'Koordinasi dengan Kepala Desa {desa}');
   await day1.getByText('Di PDF: Koordinasi dengan Kepala Desa Hote').waitFor();
-  await day1.getByText('Di PDF: Melapor kegiatan Survei Kesejahteraan.').waitFor();
+  await day1.getByText('Di PDF: Melapor kegiatan Survei Kesejahteraan Tahun 2026.').waitFor();
   assert.equal(await day1.locator('[data-k=jamMulai]').inputValue(), '08:00');
 
   const day10 = page.locator('[data-day="9"]');

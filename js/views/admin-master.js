@@ -6,6 +6,7 @@ import { JENIS_TEMPAT, jenisTempat, namaTempat } from '../lib/text.js';
 import { SEED_DESA } from '../seed-desa.js';
 import { SEED_TEMPLATES, SEED_CATEGORIES } from '../seed.js';
 import { adminPage, viewRoot } from './layout.js';
+import { kodeHint } from './kode-help.js';
 
 const KINDS = {
   desa: {
@@ -33,22 +34,23 @@ const KINDS = {
   },
   template: {
     coll: 'activityTemplates', href: '#/admin/template', title: 'Template Kegiatan', noun: 'Template', ordered: true,
-    hint: 'Gunakan {tempat} (nama tempat, mis. Desa Waelo atau Dinas Pertanian), {kecamatan}, {survei}, serta {tempatBerikut} dan {kecamatanBerikut} (tempat hari berikutnya); di PDF diganti sesuai tempat tugas hari itu.',
+    hint: html`Kode {…} di Kegiatan dan Hasil diganti sesuai tempat tugas hari itu saat PDF dibuat. <a href="#/kode" class="font-label text-light-secondary underline">Panduan kode</a>`,
     row: (t) => html`<td class="p-gutter-md"><div class="font-label text-label-lg">${t.kegiatan}</div><div class="text-body-sm text-light-on-surface-variant">Hasil: ${t.hasil || '–'}</div></td>`,
     head: ['Kegiatan → Hasil'],
     form: (t) => html`
       <label class="flex flex-col"><span class="field-label">Kegiatan</span><textarea class="field" rows="2" name="kegiatan" required>${t?.kegiatan || ''}</textarea></label>
       <label class="flex flex-col"><span class="field-label">Hasil kegiatan</span><textarea class="field" rows="3" name="hasil">${t?.hasil || ''}</textarea></label>
-      <p class="text-body-sm text-light-on-surface-variant">Kode: {tempat}, {kecamatan}, {survei}, {tempatBerikut} (tempat hari berikutnya), {kecamatanBerikut}</p>`,
+      ${kodeHint({ link: false })}`,
     read: (fd) => ({ kegiatan: fd.get('kegiatan').trim(), hasil: fd.get('hasil') }),
     seed: () => SEED_TEMPLATES,
   },
   kategori: {
     coll: 'photoCategories', href: '#/admin/kategori', title: 'Kategori Foto', noun: 'Kategori', ordered: true,
-    hint: 'Grup foto per desa; {desa} diganti nama desa. Grup kosong tidak dicetak di PDF.',
+    hint: html`Grup foto per tempat tugas; {tempat}, {desa}, {kecamatan} diganti sesuai tempatnya. Grup kosong tidak dicetak di PDF. <a href="#/kode" class="font-label text-light-secondary underline">Panduan kode</a>`,
     row: (c) => html`<td class="p-gutter-md">${c.judul}</td>`,
     head: ['Judul grup'],
-    form: (c) => html`<label class="flex flex-col"><span class="field-label">Judul grup</span><input class="field" name="judul" required value="${c?.judul || ''}"></label>`,
+    form: (c) => html`<label class="flex flex-col"><span class="field-label">Judul grup</span><input class="field" name="judul" required value="${c?.judul || ''}"></label>
+      ${kodeHint({ foto: true, link: false })}`,
     read: (fd) => ({ judul: fd.get('judul').trim() }),
     seed: () => SEED_CATEGORIES,
   },

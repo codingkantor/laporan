@@ -1,6 +1,6 @@
 // Bentuk data laporan (blueprint §6) dan aturan yang mengubahnya.
 import { daysInRange, formatHariTanggal, jenisFromRange } from './dates.js';
-import { fillPlaceholders, extractNamaSurvei, namaTempat, KODE_RE } from './text.js';
+import { fillPlaceholders, extractNamaSurvei, namaTempat, judulLaporan, KODE_RE } from './text.js';
 
 export function newReport({ id, userId, userName, today }) {
   return {
@@ -73,7 +73,8 @@ export function validateReport(r) {
   renderDays(r).forEach((d) => {
     const kode = d.rows.map((x) => `${x.kegiatan} ${x.hasil}`).join(' ').match(KODE_RE);
     const saran = kode?.[1] === 'survei' ? 'isi Nama Survei di langkah Identitas'
-      : kode?.[1].endsWith('Berikut') ? 'pilih Tempat tugas hari berikutnya' : 'pilih Tempat tugas hari ini';
+      : kode?.[1].endsWith('Berikut') ? 'pilih Tempat tugas hari berikutnya'
+        : kode?.[1].endsWith('Sebelumnya') ? 'pilih Tempat tugas hari sebelumnya' : 'pilih Tempat tugas hari ini';
     if (kode) w.push(`Hari ${formatHariTanggal(d.date)} masih berisi kode ${kode[0]}; ${saran}`);
   });
   return w;
@@ -114,6 +115,13 @@ export function nextDesa(report, i) {
   return (d && report.tempatTugas.find((t) => t.desaId === d.desaId)) || null;
 }
 
+// Tempat tugas terakhir sebelum hari i yang berbeda dari tempat hari i (hari tanpa tempat: tempat terakhir dikunjungi).
+export function prevDesa(report, i) {
+  const here = report.days[i]?.desaId;
+  const d = report.days.slice(0, i).findLast((x) => x.desaId && x.desaId !== here);
+  return (d && report.tempatTugas.find((t) => t.desaId === d.desaId)) || null;
+}
+
 export function fillDayDesa(days, tempatTugas) {
   const ids = new Set(tempatTugas.map((t) => t.desaId));
   let prev = tempatTugas[0]?.desaId ?? null;
@@ -135,9 +143,11 @@ const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const swapTempat = (text, from, to) => (text || '').replace(new RegExp(`${escRe(namaTempat(from))}(?![\\p{L}\\d])`, 'giu'), () => (typeof to === 'string' ? to : namaTempat(to)));
 
 // Nilai placeholder untuk satu tempat (dan tempat hari berikutnya).
-export const tempatVars = (own, next, survei) => ({
+export const tempatVars = (own, next, survei, prev) => ({
   desa: own?.desa, kecamatan: own?.kecamatan, tempat: own ? namaTempat(own) : undefined,
-  desaBerikut: next?.desa, kecamatanBerikut: next?.kecamatan, tempatBerikut: next ? namaTempat(next) : undefined, survei: survei || undefined,
+  desaBerikut: next?.desa, kecamatanBerikut: next?.kecamatan, tempatBerikut: next ? namaTempat(next) : undefined,
+  desaSebelumnya: prev?.desa, kecamatanSebelumnya: prev?.kecamatan, tempatSebelumnya: prev ? namaTempat(prev) : undefined,
+  survei: survei || undefined,
 });
 const mapRows = (rows, fn) => rows.forEach((row) => { row.kegiatan = fn(row.kegiatan); row.hasil = fn(row.hasil); });
 
@@ -150,8 +160,9 @@ export function copyReport(src, { id, userId, userName, today }) {
   if (!src.days?.length) r.templateDays = structuredClone(src.templateDays || []);
   else r.templateDays = src.days.map((day, k) => {
     const rows = structuredClone(day.rows || []);
-    const own = tempatOf(src, day.desaId), next = nextDesa(src, k);
+    const own = tempatOf(src, day.desaId), next = nextDesa(src, k), prev = prevDesa(src, k);
     if (next) mapRows(rows, (t) => swapTempat(t, next, 'Desa {desaBerikut}'));
+    if (prev) mapRows(rows, (t) => swapTempat(t, prev, 'Desa {desaSebelumnya}'));
     if (own) mapRows(rows, (t) => swapTempat(t, own, 'Desa {desa}'));
     return { rows };
   });
@@ -161,7 +172,8 @@ export function copyReport(src, { id, userId, userName, today }) {
 }
 
 // Nilai kode ({tempat}, {desa}, {tempatBerikut}, …) untuk hari k, dari tempat tugas hari itu.
-export const dayVars = (r, k) => tempatVars(tempatOf(r, r.days[k].desaId), nextDesa(r, k), r.namaSurvei);
+// {survei} = judul di kartu laporan (Nama Survei + "Tahun YYYY").
+export const dayVars = (r, k) => tempatVars(tempatOf(r, r.days[k].desaId), nextDesa(r, k), r.namaSurvei ? judulLaporan(r) : '', prevDesa(r, k));
 
 // Hari dengan kode di Kegiatan/Hasil sudah diisi, untuk pratinjau dan PDF. Teks tersimpan tetap berisi kode,
 // jadi nama selalu mengikuti tempat tugas hari itu walau tempatnya diganti kemudian.
@@ -177,6 +189,9 @@ export function retargetDayDesa(r, i, newDesaId) {
   if (old) {
     for (let k = 0; k < i; k++) {
       if (nextDesa(r, k)?.desaId === old.desaId) mapRows(r.days[k].rows, (t) => swapTempat(t, old, neu || 'Desa {desaBerikut}'));
+    }
+    for (let k = i + 1; k < r.days.length; k++) {
+      if (prevDesa(r, k)?.desaId === old.desaId) mapRows(r.days[k].rows, (t) => swapTempat(t, old, neu || 'Desa {desaSebelumnya}'));
     }
     mapRows(r.days[i].rows, (t) => swapTempat(t, old, neu || 'Desa {desa}'));
   }

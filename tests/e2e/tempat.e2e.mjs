@@ -90,3 +90,20 @@ test('admin: judul kolom tabel tetap terlihat saat tabel digulir (PC dan HP)', a
     assert.ok(head && head.y >= 0 && head.y + head.height <= vp.height, `${vp.width}px: judul kolom hilang ${JSON.stringify(head)}`);
   }
 });
+
+test('panduan kode: daftar kode di langkah Kegiatan, halaman Panduan Kode, lalu kembali ke editor', async () => {
+  await page.goto(`${base}#/laporan/baru`);
+  await page.waitForURL(/\/edit$/);
+  const editor = page.url();
+  await page.locator('[data-date=mulai]').fill('2026-10-26');
+  await page.locator('[data-date=selesai]').fill('2026-10-27');
+  await page.getByRole('button', { name: /Lanjut: Kegiatan/ }).click();
+  const hint = page.locator('[data-kode-hint]');
+  await hint.waitFor();
+  for (const k of ['{tempat}', '{desaSebelumnya}', '{kecamatanSebelumnya}', '{tempatSebelumnya}', '{survei}']) assert.ok((await hint.textContent()).includes(k), k);
+  await hint.getByRole('link', { name: 'Panduan kode' }).click();
+  await page.getByText('Tempat berikutnya dan sebelumnya').waitFor();
+  assert.equal(await page.locator('[data-kode]').count(), 10);
+  await page.getByRole('link', { name: 'Kembali' }).click();
+  await page.waitForURL(editor);
+});

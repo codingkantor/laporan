@@ -299,3 +299,48 @@ test('validateReport warns when a code cannot be filled (day without a place)', 
   const w = validateReport(r).filter((x) => x.includes('{'));
   assert.deepEqual(w, ['Hari Rabu, 23 Desember 2026 masih berisi kode {tempat}; pilih Tempat tugas hari ini']);
 });
+
+test('dayVars: {survei} carries the year like the card title (P28)', async () => {
+  const { dayVars } = await import('../js/lib/report-model.js');
+  const r = { tempatTugas: [], days: [{ desaId: null, rows: [] }], tanggalMulai: '2026-10-26',
+    kegiatan: 'Melakukan Survei Kesejahteraan Petani (SKP) Tahun 2026', namaSurvei: 'Survei Kesejahteraan Petani (SKP)' };
+  assert.equal(dayVars(r, 0).survei, 'Survei Kesejahteraan Petani (SKP) Tahun 2026');
+  assert.equal(dayVars({ ...r, namaSurvei: 'SKP' }, 0).survei, 'SKP Tahun 2026', 'follows a hand-edited Nama Survei');
+  assert.equal(dayVars({ ...r, kegiatan: '', namaSurvei: 'SKP' }, 0).survei, 'SKP Tahun 2026', 'year from the task date');
+  assert.equal(dayVars({ ...r, namaSurvei: '' }, 0).survei, undefined, 'empty Nama Survei leaves the code');
+});
+
+test('dayVars: tempat sebelumnya = last different place before that day; a day without a place uses the last one visited (P29)', async () => {
+  const { dayVars } = await import('../js/lib/report-model.js');
+  const r = {
+    tempatTugas: [{ desaId: 'h', desa: 'Hote', kecamatan: 'Waesama' }, { desaId: 'o', desa: 'Oki', kecamatan: 'Namrole' }],
+    days: [{ desaId: 'h', rows: [] }, { desaId: 'h', rows: [] }, { desaId: 'o', rows: [] }, { desaId: 'o', rows: [] }, { desaId: null, rows: [] }],
+  };
+  const prev = (k) => { const v = dayVars(r, k); return [v.tempatSebelumnya, v.desaSebelumnya, v.kecamatanSebelumnya]; };
+  assert.deepEqual(prev(0), [undefined, undefined, undefined]);
+  assert.deepEqual(prev(1), [undefined, undefined, undefined], 'same place as the day before');
+  assert.deepEqual(prev(2), ['Desa Hote', 'Hote', 'Waesama']);
+  assert.deepEqual(prev(3), ['Desa Hote', 'Hote', 'Waesama'], 'second day at Oki still came from Hote');
+  assert.deepEqual(prev(4), ['Desa Oki', 'Oki', 'Namrole'], 'return day: last place visited');
+});
+
+test('validateReport: {desaSebelumnya} on the first day asks for the previous day\'s place', async () => {
+  const { validateReport } = await import('../js/lib/report-model.js');
+  const r = newReport({ id: 'r1', userId: 'u', userName: 'N', today: '2026-09-16' });
+  r.tempatTugas = [{ desaId: 'h', desa: 'Hote', kecamatan: 'Waesama' }];
+  r.days = [{ date: '2026-09-07', desaId: 'h', rows: [{ kegiatan: 'Dari Desa {desaSebelumnya}', hasil: '' }] }];
+  assert.ok(validateReport(r).includes('Hari Senin, 07 September 2026 masih berisi kode {desaSebelumnya}; pilih Tempat tugas hari sebelumnya'));
+});
+
+test('copyReport and retargetDayDesa turn the previous place name back into {desaSebelumnya}', async () => {
+  const { copyReport, retargetDayDesa } = await import('../js/lib/report-model.js');
+  const src = sourceReport();
+  src.days[1].rows[0].kegiatan = 'Tiba dari Desa Waelikut di Desa Waemasing';
+  const c = copyReport(src, { id: 'new', userId: 'b', userName: 'Petugas B', today: '2026-11-02' });
+  assert.equal(c.templateDays[1].rows[0].kegiatan, 'Tiba dari Desa {desaSebelumnya} di Desa {desa}');
+
+  const r = sourceReport();
+  r.days[1].rows[0].kegiatan = 'Tiba dari Desa Waelikut';
+  retargetDayDesa(r, 0, null);
+  assert.equal(r.days[1].rows[0].kegiatan, 'Tiba dari Desa {desaSebelumnya}');
+});

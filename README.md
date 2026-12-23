@@ -114,7 +114,8 @@ editor Apps Script lalu **Deploy → Manage deployments → Edit → Version: Ne
      **Impor Daftar Desa** (tempel dari Excel master wilayah BPS; desa yang sudah ada dilewati).
    - **Template Kegiatan → Isi data awal** (8 template). Template perjalanan memakai `{desaBerikut}`
      (desa hari berikutnya); kalau template sudah terisi sebelum versi 1.1.0, ubah teksnya menjadi
-     `Perjalanan dari Desa {desa} ke Desa {desaBerikut}`.
+     `Perjalanan dari Desa {desa} ke Desa {desaBerikut}`. Semua kode {…} dijelaskan di halaman
+     **Panduan Kode** di aplikasi (tautan di Profil, langkah Kegiatan, dan halaman Template/Kategori admin).
    - **Kategori Foto → Isi data awal** (5 kategori).
 5. Petugas yang mendaftar muncul di **Persetujuan Petugas**; centang lalu **Setujui terpilih**.
 

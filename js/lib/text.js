@@ -42,13 +42,30 @@ export function formatTempatTugas(list) {
 
 // "Desa {desa}" di template berarti nama tempat lengkap (vars.tempat), sehingga "Kepala Desa {desa}"
 // menjadi "Kepala Dinas …" untuk instansi. Tanpa vars.tempat, {desa} diisi biasa.
-// Kode yang diisi otomatis di teks kegiatan, judul foto, dan template.
-export const KODE_RE = /\{(tempatBerikut|tempat|desaBerikut|desa|kecamatanBerikut|kecamatan|survei)\}/;
+// Kode yang diisi otomatis di teks kegiatan, judul foto, dan template. Satu daftar untuk pengisi,
+// peringatan PDF, keterangan di form, dan halaman Panduan Kode. foto: ikut diisi di judul kategori foto.
+export const KODE = [
+  { kode: 'tempat', isi: 'Nama lengkap tempat tugas hari itu', contoh: 'Desa Leksula', foto: true },
+  { kode: 'desa', isi: 'Nama desa hari itu, tanpa kata "Desa"', contoh: 'Leksula', foto: true },
+  { kode: 'kecamatan', isi: 'Kecamatan tempat tugas hari itu', contoh: 'Leksula', foto: true },
+  { kode: 'tempatBerikut', isi: 'Nama lengkap tempat tugas berikutnya', contoh: 'Desa Waeturen' },
+  { kode: 'desaBerikut', isi: 'Nama desa berikutnya, tanpa kata "Desa"', contoh: 'Waeturen' },
+  { kode: 'kecamatanBerikut', isi: 'Kecamatan tempat tugas berikutnya', contoh: 'Leksula' },
+  { kode: 'tempatSebelumnya', isi: 'Nama lengkap tempat tugas sebelumnya', contoh: 'Desa Ewiri' },
+  { kode: 'desaSebelumnya', isi: 'Nama desa sebelumnya, tanpa kata "Desa"', contoh: 'Ewiri' },
+  { kode: 'kecamatanSebelumnya', isi: 'Kecamatan tempat tugas sebelumnya', contoh: 'Leksula' },
+  { kode: 'survei', isi: 'Nama Survei beserta tahunnya (seperti judul di kartu laporan)', contoh: 'Survei Kesejahteraan Petani (SKP) Tahun 2026' },
+];
+const EJAAN = new Map(KODE.map((k) => [k.kode.toLowerCase(), k.kode]));
+const KODE_SRC = `\\{(${KODE.map((k) => k.kode).join('|')})\\}`;
+export const KODE_RE = new RegExp(KODE_SRC, 'i');
 
+// Huruf besar/kecil kode tidak berpengaruh: {desaberikut} dibaca {desaBerikut}.
 export function fillPlaceholders(text, vars) {
   return text
-    .replace(/Desa \{(desa|desaBerikut)\}/g, (m, key) => vars[key === 'desa' ? 'tempat' : 'tempatBerikut'] ?? m)
-    .replace(/\{(tempatBerikut|tempat|desaBerikut|kecamatanBerikut|desa|kecamatan|survei)\}/g, (m, key) => vars[key] ?? m);
+    .replace(new RegExp(KODE_SRC, 'gi'), (m, key) => `{${EJAAN.get(key.toLowerCase())}}`)
+    .replace(/Desa \{(desa|desaBerikut|desaSebelumnya)\}/g, (m, key) => vars[key.replace('desa', 'tempat')] ?? m)
+    .replace(new RegExp(KODE_SRC, 'g'), (m, key) => vars[key] ?? m);
 }
 
 export function formatJam(mulai, selesai) {
