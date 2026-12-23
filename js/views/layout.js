@@ -40,7 +40,7 @@ function appHeader({ title, subtitle, back, step } = {}, sidebar = false) {
 
 const NAV = [
   ['#/', 'home', 'Beranda'],
-  ['#/laporan', 'description', 'Laporan Saya'],
+  ['#/laporan', 'description', 'Laporan Saya', 'Laporan'], // label pendek: 5 menu muat satu baris di HP
   ['#/kode', 'list_alt', 'Panduan'],
   ['#/profil', 'person', 'Profil'],
 ];
@@ -51,10 +51,10 @@ const navItems = () => (isAdmin() ? [...NAV, ['#/admin', 'admin_panel_settings',
 function bottomNav(active) {
   const items = navItems();
   return html`<nav aria-label="Navigasi utama" class="fixed inset-x-3 bottom-3 z-20 mx-auto grid max-w-[26rem] gap-1 rounded-full border border-light-outline-variant bg-light-surface-container-lowest/90 p-1.5 shadow-lg backdrop-blur lg:hidden" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
-    ${items.map(([href, ic, label]) => {
+    ${items.map(([href, ic, label, short]) => {
       const on = href === active;
-      return html`<a href="${href}" ${on ? html`aria-current="page"` : ''} class="flex flex-col items-center justify-center rounded-full py-1.5 ${on ? 'bg-light-secondary-container text-light-on-secondary-container' : 'text-light-on-surface-variant hover:text-light-primary'}">
-        ${icon(ic, `text-[22px] ${on ? 'icon-fill' : ''}`)}<span class="font-label text-label-sm">${label}</span></a>`;
+      return html`<a href="${href}" ${on ? html`aria-current="page"` : ''} class="flex min-w-0 flex-col items-center justify-center rounded-full py-1.5 ${on ? 'bg-light-secondary-container text-light-on-secondary-container' : 'text-light-on-surface-variant hover:text-light-primary'}">
+        ${icon(ic, `text-[22px] ${on ? 'icon-fill' : ''}`)}<span class="whitespace-nowrap font-label text-label-sm">${short || label}</span></a>`;
     })}
   </nav>`;
 }
