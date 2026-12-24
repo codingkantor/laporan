@@ -32,6 +32,7 @@ before(async () => {
   await b.getByText('Halo, Budi Lesnussa').waitFor();
   await ownerSet('reports/r1', report(uidA));
   await waitDoc(`petugas/${uidB}`); // nama petugas masuk daftar saat profil dimuat
+  await ownerSet('petugas/uidC', { nama: 'Citra Wally' });
 });
 after(() => env.close());
 
@@ -66,14 +67,22 @@ test("B opens A's shared link, cannot edit, copies it into a new draft", async (
   await b.locator('[data-day="1"]').getByText('Di PDF: Pencacahan di Desa Hote').waitFor();
 });
 
-test('A sends the report to B; B accepts it from Beranda', async () => {
+test('A sends the report to B and C at once; B accepts it from Beranda', async () => {
   await a.goto(`${URL0}/laporan/r1`);
   await a.getByRole('button', { name: 'Kirim ke Petugas' }).click();
   const dlg = a.locator('dialog');
+  // Belum ada yang dicentang: dialog tidak tertutup.
+  await dlg.getByRole('button', { name: 'Kirim' }).click();
+  assert.equal(await dlg.locator('[data-cari]').evaluate((el) => el.validationMessage), 'Pilih minimal 1 petugas.');
   await dlg.locator('[data-cari]').fill('bud');
   await dlg.getByText('Budi Lesnussa').click();
+  await dlg.locator('[data-cari]').fill('cit');
+  await dlg.getByText('Citra Wally').click();
+  await dlg.locator('[data-cari]').fill('');
+  assert.equal(await dlg.locator('input[type=checkbox]:checked').count(), 2); // centang tetap saat mencari
   await dlg.getByRole('button', { name: 'Kirim' }).click();
-  await a.getByText('Laporan dikirim ke Budi Lesnussa.').waitFor();
+  await a.getByText('Laporan dikirim ke 2 petugas.').waitFor();
+  await waitDoc('transfers', (d) => d.documents?.length === 2);
 
   await b.goto(`${URL0}/`);
   await b.getByText('Laporan masuk dari Melsi Solin Syauta').waitFor();
@@ -82,7 +91,8 @@ test('A sends the report to B; B accepts it from Beranda', async () => {
   assert.equal(await b.locator('[data-field=kegiatan]').inputValue(), 'Melakukan Pendataan KSA Tahun 2026');
   for (let i = 0; i < 50; i++) {
     const res = await fetch(`http://127.0.0.1:8080/v1/projects/demo-lapor-jejak/databases/(default)/documents/transfers`, { headers: { Authorization: 'Bearer owner' } });
-    if (!(await res.json()).documents) return;
+    const docs = (await res.json()).documents ?? [];
+    if (!docs.some((d) => d.fields.toUid.stringValue === uidB)) return; // transfer ke C tetap ada
     await new Promise((r) => setTimeout(r, 200));
   }
   assert.fail('transfer not deleted after accepting');

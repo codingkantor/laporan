@@ -29,20 +29,27 @@ export async function sendToPetugas(r) {
     <input type="search" class="field" placeholder="Cari nama petugas" data-cari aria-label="Cari nama petugas">
     <div class="flex max-h-[45vh] flex-col gap-gutter-xs overflow-y-auto">${list.map((p) => html`<label data-nama="${p.nama.toLowerCase()}"
       class="flex cursor-pointer items-center gap-gutter-sm rounded border border-light-outline-variant p-gutter-md has-[:checked]:border-light-secondary has-[:checked]:bg-light-surface-container-low">
-      <input type="radio" name="to" value="${p.id}" required><span class="font-label text-label-lg">${p.nama}</span></label>`)}</div>
+      <input type="checkbox" name="to" value="${p.id}"><span class="font-label text-label-lg">${p.nama}</span></label>`)}</div>
   </div>`, { ok: 'Kirim' });
   const box = document.querySelector('dialog [data-cari]');
   box?.addEventListener('input', () => {
     const q = box.value.trim().toLowerCase();
     document.querySelectorAll('dialog [data-nama]').forEach((l) => { l.hidden = !l.dataset.nama.includes(q); });
   });
+  // Minimal 1 penerima. Pesan dipasang di kolom cari karena kotak centang bisa tersembunyi oleh pencarian.
+  const need = () => box?.setCustomValidity(document.querySelector('dialog [name=to]:checked') ? '' : 'Pilih minimal 1 petugas.');
+  need();
+  box?.closest('dialog').addEventListener('change', need);
   const fd = await dlg;
-  const to = fd && list.find((p) => p.id === fd.get('to'));
-  if (!to) return;
+  const ids = fd ? fd.getAll('to') : [];
+  const to = list.filter((p) => ids.includes(p.id));
+  if (!to.length) return;
   const payload = copyReport(r, { id: null, userId: null, userName: null, today: null });
-  sendTransfer({ fromUid: state.user.uid, fromNama: state.profile.fullName, toUid: to.id, judul: reportTitle(r), payload })
-    .catch((e) => toast(`Gagal mengirim: ${e.message}`, 'error'));
-  toast(`Laporan dikirim ke ${to.nama}.`);
+  for (const p of to) {
+    sendTransfer({ fromUid: state.user.uid, fromNama: state.profile.fullName, toUid: p.id, judul: reportTitle(r), payload })
+      .catch((e) => toast(`Gagal mengirim ke ${p.nama}: ${e.message}`, 'error'));
+  }
+  toast(to.length === 1 ? `Laporan dikirim ke ${to[0].nama}.` : `Laporan dikirim ke ${to.length} petugas.`);
 }
 
 // Kartu "Laporan masuk" di Beranda.
