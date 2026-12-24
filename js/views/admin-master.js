@@ -6,7 +6,7 @@ import { JENIS_TEMPAT, jenisTempat, namaTempat } from '../lib/text.js';
 import { SEED_DESA } from '../seed-desa.js';
 import { SEED_TEMPLATES, SEED_CATEGORIES } from '../seed.js';
 import { adminPage, viewRoot } from './layout.js';
-import { kodeHint } from './kode-help.js';
+import { kodeHint, kodeWarn, updateKodeWarn } from './kode-help.js';
 
 const KINDS = {
   desa: {
@@ -38,8 +38,8 @@ const KINDS = {
     row: (t) => html`<td class="p-gutter-md"><div class="font-label text-label-lg">${t.kegiatan}</div><div class="text-body-sm text-light-on-surface-variant">Hasil: ${t.hasil || '–'}</div></td>`,
     head: ['Kegiatan → Hasil'],
     form: (t) => html`
-      <label class="flex flex-col"><span class="field-label">Kegiatan</span><textarea class="field" rows="2" name="kegiatan" required>${t?.kegiatan || ''}</textarea></label>
-      <label class="flex flex-col"><span class="field-label">Hasil kegiatan</span><textarea class="field" rows="3" name="hasil">${t?.hasil || ''}</textarea></label>
+      <label class="flex flex-col"><span class="field-label">Kegiatan</span><textarea class="field" rows="2" name="kegiatan" required>${t?.kegiatan || ''}</textarea>${kodeWarn(t?.kegiatan)}</label>
+      <label class="flex flex-col"><span class="field-label">Hasil kegiatan</span><textarea class="field" rows="3" name="hasil">${t?.hasil || ''}</textarea>${kodeWarn(t?.hasil)}</label>
       ${kodeHint({ link: false })}`,
     read: (fd) => ({ kegiatan: fd.get('kegiatan').trim(), hasil: fd.get('hasil') }),
     seed: () => SEED_TEMPLATES,
@@ -49,7 +49,7 @@ const KINDS = {
     hint: html`Grup foto per tempat tugas; {tempat}, {desa}, {kecamatan} diganti sesuai tempatnya. Grup kosong tidak dicetak di PDF. <a href="#/kode" class="font-label text-light-secondary underline">Panduan kode</a>`,
     row: (c) => html`<td class="p-gutter-md">${c.judul}</td>`,
     head: ['Judul grup'],
-    form: (c) => html`<label class="flex flex-col"><span class="field-label">Judul grup</span><input class="field" name="judul" required value="${c?.judul || ''}"></label>
+    form: (c) => html`<label class="flex flex-col"><span class="field-label">Judul grup</span><input class="field" name="judul" required value="${c?.judul || ''}">${kodeWarn(c?.judul, { foto: true })}</label>
       ${kodeHint({ foto: true, link: false })}`,
     read: (fd) => ({ judul: fd.get('judul').trim() }),
     seed: () => SEED_CATEGORIES,
@@ -106,6 +106,7 @@ export function renderMaster(el, kind) {
     const asked = formDialog(x ? `Ubah ${K.noun}` : `Tambah ${K.noun}`, html`<div class="flex flex-col gap-gutter-md">${K.form(x)}</div>`);
     // Tombol "Buat kode" ada di dalam dialog (di luar el): kode unik dari jenis dan kecamatan yang sedang diisi.
     const dlg = document.body.lastElementChild;
+    dlg.addEventListener('input', (e) => updateKodeWarn(e.target, { foto: kind === 'kategori' }));
     dlg.querySelector('[data-gen-kode]')?.addEventListener('click', () => {
       const f = dlg.querySelector('form').elements;
       const kode = generateKode(items, { kecamatan: f.namedItem('kecamatan').value, jenis: f.namedItem('jenis').value });

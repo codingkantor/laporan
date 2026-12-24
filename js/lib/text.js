@@ -1,4 +1,5 @@
 // Teks yang dibentuk otomatis untuk laporan.
+import { levenshtein } from './desa-match.js';
 
 // "A" | "A dan B" | "A, B, dan C"
 export function joinIndo(items) {
@@ -59,6 +60,21 @@ export const KODE = [
 const EJAAN = new Map(KODE.map((k) => [k.kode.toLowerCase(), k.kode]));
 const KODE_SRC = `\\{(${KODE.map((k) => k.kode).join('|')})\\}`;
 export const KODE_RE = new RegExp(KODE_SRC, 'i');
+
+// Kode dalam { } yang tidak akan terisi (biasanya salah ketik): peringatan berisi saran kode terdekat.
+// foto: judul kategori foto, yang hanya mengisi kode bertanda foto.
+export function kodeAsing(text, { foto = false } = {}) {
+  const boleh = KODE.filter((k) => !foto || k.foto).map((k) => k.kode);
+  const out = new Set();
+  for (const [, isi] of String(text || '').matchAll(/\{([^{}\n]{1,40})\}/g)) {
+    if (boleh.some((b) => b.toLowerCase() === isi.toLowerCase())) continue;
+    if (EJAAN.has(isi.toLowerCase())) { out.add(`Kode {${isi}} tidak bisa dipakai di sini.`); continue; }
+    const cari = isi.trim().toLowerCase();
+    const [jarak, saran] = boleh.map((b) => [levenshtein(cari, b.toLowerCase()), b]).sort((x, y) => x[0] - y[0])[0];
+    out.add(`Kode {${isi}} tidak dikenal.${jarak <= Math.max(1, Math.floor(saran.length / 3)) ? ` Maksud Anda {${saran}}?` : ''}`);
+  }
+  return [...out].join(' ');
+}
 
 // Huruf besar/kecil kode tidak berpengaruh: {desaberikut} dibaca {desaBerikut}.
 export function fillPlaceholders(text, vars) {

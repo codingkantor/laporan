@@ -1,9 +1,22 @@
 // Panduan Kode {…}: kode yang diisi otomatis di laporan, artinya, dan contoh pemakaian.
 import { html, mount, on } from '../ui.js';
-import { KODE } from '../lib/text.js';
+import { KODE, kodeAsing } from '../lib/text.js';
 import { appPage, viewRoot } from './layout.js';
 
 const chip = (k) => html`<code class="rounded bg-light-surface-container px-1.5 py-0.5 font-mono text-body-sm text-light-on-surface">{${k}}</code>`;
+
+// Peringatan merah di bawah isian bila ada kode { } yang tidak akan terisi (salah ketik).
+// Diletakkan di elemen yang sama dengan isiannya; updateKodeWarn memperbaruinya saat mengetik.
+export const kodeWarn = (text, opts) => {
+  const msg = kodeAsing(text, opts);
+  return html`<span data-kode-warn class="pt-1 font-body text-body-sm text-light-error" ${msg ? '' : html`hidden`}>${msg}</span>`;
+};
+export function updateKodeWarn(field, opts) {
+  const w = field.parentElement.querySelector('[data-kode-warn]');
+  if (!w) return;
+  w.textContent = kodeAsing(field.value, opts);
+  w.hidden = !w.textContent;
+}
 
 // Keterangan di bawah/atas form: kode yang bisa dipakai, dan tautan ke halaman panduan (tidak di dalam dialog).
 export function kodeHint({ foto = false, link = true } = {}) {

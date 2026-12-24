@@ -65,6 +65,10 @@ test('template & kategori: isi data awal lalu ubah urutan', async () => {
   await page.locator('tbody tr').nth(7).waitFor();
   await page.locator('tbody tr').nth(1).locator('[data-move="-1"]').click();
   await page.waitForFunction(() => document.querySelector('tbody tr').textContent.includes('Koordinasi dengan Kepala Desa'));
+  await page.getByRole('button', { name: /Tambah/ }).first().click();
+  await page.locator('dialog textarea[name=kegiatan]').fill('Menuju Desa {desaBerikt}');
+  await page.locator('dialog').getByText('Kode {desaBerikt} tidak dikenal. Maksud Anda {desaBerikut}?').waitFor();
+  await page.locator('dialog').getByRole('button', { name: 'Batal' }).click();
   await page.goto(`${URL0}/admin/kategori`);
   await page.getByRole('button', { name: /Isi data awal/ }).click();
   await page.getByText('Dokumentasi Transport perjalanan ke Desa {desa}').waitFor();

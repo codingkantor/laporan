@@ -3,7 +3,7 @@ import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatHariTanggal } from '../lib/dates.js';
 import { retargetDayDesa, dayVars } from '../lib/report-model.js';
 import { fillPlaceholders, nextJamMulai, chainJam, shiftJam, namaTempat, KODE_RE } from '../lib/text.js';
-import { kodeHint } from './kode-help.js';
+import { kodeHint, kodeWarn, updateKodeWarn } from './kode-help.js';
 
 const iconBtn = (attrs, ic, label, extra = '') => html`<button type="button" ${attrs} aria-label="${label}" title="${label}"
   class="rounded p-1.5 hover:bg-light-surface-container disabled:opacity-30 ${extra}">${icon(ic, 'text-[20px]')}</button>`;
@@ -24,9 +24,9 @@ function rowView(row, j, n, vars) {
       </span>
     </div>
     <label class="flex flex-col"><span class="font-label text-label-sm text-light-on-surface-variant">Kegiatan</span>
-      <textarea class="field" rows="2" data-k="kegiatan">${row.kegiatan}</textarea>${hint(row.kegiatan || '', vars)}</label>
+      <textarea class="field" rows="2" data-k="kegiatan">${row.kegiatan}</textarea>${hint(row.kegiatan || '', vars)}${kodeWarn(row.kegiatan)}</label>
     <label class="flex flex-col"><span class="font-label text-label-sm text-light-on-surface-variant">Hasil</span>
-      <textarea class="field" rows="2" data-k="hasil">${row.hasil}</textarea>${hint(row.hasil || '', vars)}</label>
+      <textarea class="field" rows="2" data-k="hasil">${row.hasil}</textarea>${hint(row.hasil || '', vars)}${kodeWarn(row.hasil)}</label>
   </div>`;
 }
 
@@ -128,6 +128,7 @@ export function bind(root, ctx) {
     ctx.change((r) => { r.days[i].rows[j][t.dataset.k] = t.value; });
     const h = t.parentElement.querySelector('[data-hint]');
     if (h) { h.hidden = !KODE_RE.test(t.value); h.textContent = `Di PDF: ${fillPlaceholders(t.value, dayVars(ctx.report, i))}`; }
+    updateKodeWarn(t);
   });
   on(root, 'change', '[data-day-desa]', (e, t) => {
     const { i } = pos(t);

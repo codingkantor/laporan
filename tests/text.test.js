@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatTempatTugas, fillPlaceholders, formatJam, nextJamMulai, extractNamaSurvei } from '../js/lib/text.js';
+import { formatTempatTugas, fillPlaceholders, formatJam, nextJamMulai, extractNamaSurvei, kodeAsing } from '../js/lib/text.js';
 
 const L = (desa, kecamatan) => ({ desa, kecamatan });
 
@@ -144,4 +144,19 @@ test('fillPlaceholders: tempat sebelumnya, and "Desa {desaSebelumnya}" becomes t
 test('fillPlaceholders: letter case in a code does not matter', () => {
   assert.equal(fillPlaceholders('ke Desa {desaberikut}, {SURVEI}', { tempatBerikut: 'Desa Waelo', desaBerikut: 'Waelo', survei: 'SKP' }), 'ke Desa Waelo, SKP');
   assert.equal(fillPlaceholders('dari {tempatsebelumnya}', {}), 'dari {tempatSebelumnya}', 'unfilled code is shown in its proper spelling');
+});
+
+test('kodeAsing: warns about unknown {codes} with the closest code as a suggestion', () => {
+  assert.equal(kodeAsing('Perjalanan dari Desa {desaSebelumya} ke Desa {desa}'),
+    'Kode {desaSebelumya} tidak dikenal. Maksud Anda {desaSebelumnya}?');
+  assert.equal(kodeAsing('Desa {DesaBerikut} dan {SURVEI}'), '', 'huruf besar/kecil tidak berpengaruh');
+  assert.equal(kodeAsing('Tanpa kode sama sekali'), '');
+  assert.equal(kodeAsing('{nama} petugas'), 'Kode {nama} tidak dikenal.', 'tanpa saran bila tidak mirip');
+  assert.equal(kodeAsing('{ desa }'), 'Kode { desa } tidak dikenal. Maksud Anda {desa}?', 'spasi di dalam kurung tidak terbaca');
+  assert.equal(kodeAsing('{dessa} {dessa}'), 'Kode {dessa} tidak dikenal. Maksud Anda {desa}?', 'sekali saja per kode');
+});
+
+test('kodeAsing foto: only tempat/desa/kecamatan are filled in photo titles', () => {
+  assert.equal(kodeAsing('Sampai di Desa {desa}', { foto: true }), '');
+  assert.equal(kodeAsing('Menuju Desa {desaBerikut}', { foto: true }), 'Kode {desaBerikut} tidak bisa dipakai di sini.');
 });

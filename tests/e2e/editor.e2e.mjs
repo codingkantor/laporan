@@ -66,6 +66,13 @@ test('template keeps {desa} and shows it filled; shortening range asks before dr
   assert.equal(await day1.locator('[data-k=kegiatan]').inputValue(), 'Koordinasi dengan Kepala Desa {desa}');
   await day1.getByText('Di PDF: Koordinasi dengan Kepala Desa Hote').waitFor();
   await day1.getByText('Di PDF: Melapor kegiatan Survei Kesejahteraan Tahun 2026.').waitFor();
+  assert.equal(await day1.locator('[data-kode-warn]:visible').count(), 0);
+  // Kode salah ketik: peringatan merah dengan saran, hilang setelah dibetulkan.
+  const keg = day1.locator('[data-k=kegiatan]');
+  await keg.fill('Perjalanan dari Desa {desaSebelumya} ke Desa {desa}');
+  await day1.getByText('Kode {desaSebelumya} tidak dikenal. Maksud Anda {desaSebelumnya}?').waitFor();
+  await keg.fill('Koordinasi dengan Kepala Desa {desa}');
+  await day1.locator('[data-kode-warn]:visible').waitFor({ state: 'detached' });
   assert.equal(await day1.locator('[data-k=jamMulai]').inputValue(), '08:00');
 
   const day10 = page.locator('[data-day="9"]');
