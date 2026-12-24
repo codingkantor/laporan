@@ -47,7 +47,7 @@ const toV = (v) => Array.isArray(v) ? { arrayValue: { values: v.map(toV) } }
     : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toV(x)])) } }
       : { stringValue: String(v) };
 
-function makeEnv({ users = {}, reports = {}, admins = [], tokens = {} } = {}) {
+function makeEnv({ users = {}, reports = {}, admins = [], tokens = {}, web = {} } = {}) {
   const drive = makeDrive();
   const fetches = [];
   const cache = new Map();
@@ -58,6 +58,12 @@ function makeEnv({ users = {}, reports = {}, admins = [], tokens = {} } = {}) {
     UrlFetchApp: {
       fetch: (url, opts) => {
         fetches.push(url);
+        if (url in web) { // halaman/gambar publik: { code, type, body }
+          assert.equal(opts?.headers?.Authorization, undefined, 'link publik diambil tanpa token');
+          const w = web[url], bytes = [...Buffer.from(w.body)];
+          return { getResponseCode: () => w.code ?? 200, getContentText: () => w.body,
+            getBlob: () => ({ getBytes: () => bytes, getContentType: () => w.type }) };
+        }
         if (url.includes('accounts:lookup')) {
           const uid = tokens[JSON.parse(opts.payload).idToken];
           return uid ? response(200, { users: [{ localId: uid }] }) : response(400, { error: { message: 'INVALID_ID_TOKEN' } });
@@ -271,4 +277,57 @@ test('old untagged PDF: deleting the report skips it instead of failing; only an
   assert.equal(old.trashed, false);
   assert.equal(call({ action: 'getFile', idToken: 't1', reportId: 'r1', driveFileId: old.id }).code, 'FORBIDDEN');
   assert.equal(call({ action: 'getFile', idToken: 'ta', reportId: 'r1', driveFileId: old.id }).ok, true);
+});
+
+// ── fetchImage: gambar dari link Google Drive / Google Photos ────────────
+const DRIVE_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+const DRIVE_DL = `https://drive.google.com/uc?export=download&id=${DRIVE_ID}`;
+
+test('fetchImage: Drive share link is downloaded as a public file (no office-account access)', () => {
+  const web = { [DRIVE_DL]: { type: 'image/jpeg', body: 'jpegbytes' } };
+  const { call, fetches } = makeEnv({ ...base, web });
+  for (const url of [`https://drive.google.com/file/d/${DRIVE_ID}/view?usp=sharing`, `https://drive.google.com/open?id=${DRIVE_ID}`]) {
+    const out = call({ action: 'fetchImage', idToken: 't1', url });
+    assert.deepEqual([out.ok, out.mimeType, Buffer.from(out.base64, 'base64').toString()], [true, 'image/jpeg', 'jpegbytes']);
+  }
+  assert.equal(fetches.filter((u) => u === DRIVE_DL).length, 2);
+});
+
+test('fetchImage: Drive file not shared with "anyone with the link" is refused with a hint', () => {
+  const web = { [DRIVE_DL]: { type: 'text/html; charset=utf-8', body: '<html>Sign in</html>' } };
+  const { call } = makeEnv({ ...base, web });
+  const out = call({ action: 'fetchImage', idToken: 't1', url: `https://drive.google.com/file/d/${DRIVE_ID}/view` });
+  assert.equal(out.code, 'LINK_DENIED');
+  assert.match(out.message, /Siapa saja yang memiliki link/);
+});
+
+test('fetchImage: Google Photos share link takes the full-size og:image', () => {
+  const share = 'https://photos.app.goo.gl/AbCd1234';
+  const img = 'https://lh3.googleusercontent.com/pw/AP1GczXyZ';
+  const web = {
+    [share]: { type: 'text/html', body: `<head><meta property="og:image" content="${img}=w600-h315-p-k" /></head>` },
+    [`${img}=w2048-h2048`]: { type: 'image/jpeg', body: 'fotobytes' },
+  };
+  const { call } = makeEnv({ ...base, web });
+  const out = call({ action: 'fetchImage', idToken: 't1', url: share });
+  assert.equal(Buffer.from(out.base64, 'base64').toString(), 'fotobytes');
+  const none = makeEnv({ ...base, web: { [share]: { type: 'text/html', body: '<head></head>' } } });
+  assert.equal(none.call({ action: 'fetchImage', idToken: 't1', url: share }).code, 'LINK_DENIED');
+});
+
+test('fetchImage: other hosts, http and look-alike domains are refused without fetching', () => {
+  const { call, fetches } = makeEnv(base);
+  for (const url of ['https://example.com/a.jpg', `http://drive.google.com/file/d/${DRIVE_ID}/view`,
+    `https://drive.google.com.evil.test/file/d/${DRIVE_ID}/view`, 'https://photos.app.goo.gl.evil.test/x', 'https://wa.me/123', '']) {
+    assert.equal(call({ action: 'fetchImage', idToken: 't1', url }).code, 'BAD_REQUEST', url);
+  }
+  assert.equal(fetches.filter((u) => !u.includes('accounts:lookup') && !u.includes('/documents/')).length, 0);
+});
+
+test('fetchImage: pending user is rejected; file over 15 MB is refused', () => {
+  const big = { [DRIVE_DL]: { type: 'image/jpeg', body: 'x'.repeat(15 * 1024 * 1024 + 1) } };
+  const { call } = makeEnv({ ...base, web: big });
+  const url = `https://drive.google.com/file/d/${DRIVE_ID}/view`;
+  assert.equal(call({ action: 'fetchImage', idToken: 't2', url }).code, 'NOT_APPROVED');
+  assert.match(call({ action: 'fetchImage', idToken: 't1', url }).message, /terlalu besar/);
 });

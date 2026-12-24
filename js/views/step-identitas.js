@@ -8,6 +8,7 @@ import { matchDesa } from '../lib/desa-match.js';
 import { compressImage } from '../services/images.js';
 import { callGateway, blobToBase64 } from '../services/gateway.js';
 import { queueOcr } from '../services/uploads.js';
+import { pickPhotos } from './photo-source.js';
 import { getResult, deleteResult } from '../services/idb.js';
 
 const NOTE = {
@@ -54,10 +55,9 @@ export function view(ctx) {
     <div class="flex gap-gutter-md">
       <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-light-secondary-container text-light-on-secondary-container">${icon('document_scanner')}</div>
       <div><h2 class="font-headline text-title-lg">Isi Otomatis dari Surat Tugas</h2>
-        <p class="font-body text-body-sm text-light-on-surface-variant">Potret surat tugas cetak untuk membaca nomor surat, kegiatan, desa tujuan, tanggal, dan anggaran.</p></div>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Potret surat tugas, pilih dari galeri, tempel, atau ambil dari link untuk membaca nomor surat, kegiatan, desa tujuan, tanggal, dan anggaran.</p></div>
     </div>
-    <label class="btn-secondary w-full cursor-pointer">${icon('photo_camera')}Foto Surat Tugas
-      <input type="file" accept="image/*" capture="environment" class="sr-only" data-ocr-file></label>
+    <button type="button" class="btn-secondary w-full" data-ocr-pick>${icon('photo_camera')}Foto Surat Tugas</button>
     <div data-ocr-note>${note(ctx.ocrNote)}</div>
   </section>
 
@@ -144,9 +144,8 @@ export function bind(root, ctx) {
     commit(ctx, { tempatTugas: ctx.report.tempatTugas.filter((x) => x.desaId !== t.dataset.removeDesa) });
   });
 
-  on(root, 'change', '[data-ocr-file]', (e, t) => {
-    const file = t.files[0];
-    t.value = '';
+  on(root, 'click', '[data-ocr-pick]', async () => {
+    const [file] = await pickPhotos({ title: 'Foto Surat Tugas' });
     if (file) readSuratTugas(ctx, file, root);
   });
 }

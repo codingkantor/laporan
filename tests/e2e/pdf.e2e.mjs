@@ -36,7 +36,8 @@ test('foto: sections from categories, photos queued for upload and saved in repo
   await page.locator('[data-goto="2"]').click();
   await page.getByRole('heading', { name: 'Dokumentasi Kegiatan Pendataan di Desa Hote' }).waitFor();
   await page.getByText('Sampai di Desa Hote').waitFor();
-  await page.locator('[data-add-photo]').first().setInputFiles([
+  await page.locator('[data-add-photo]').first().click();
+  await page.locator('dialog [data-pick-gallery]').setInputFiles([
     { name: 'a.png', mimeType: 'image/png', buffer: PNG }, { name: 'b.png', mimeType: 'image/png', buffer: PNG }]);
   await page.locator('[data-photo]').nth(1).waitFor();
   assert.equal(await page.locator('[data-badge]', { hasText: 'Antre' }).count(), 2);

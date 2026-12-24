@@ -2,6 +2,7 @@
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { buildFotoSections, sameContent } from '../lib/report-model.js';
 import { addPhoto, removePhoto, getImage } from '../services/uploads.js';
+import { pickPhotos } from './photo-source.js';
 
 export const MAX_PER_GROUP = 10;
 
@@ -35,8 +36,7 @@ function groupView(r, g, si, gi) {
   return html`<div class="flex flex-col gap-gutter-sm border-t border-light-outline-variant pt-gutter-md" data-s="${si}" data-g="${gi}">
     <div class="flex items-center justify-between gap-gutter-sm">
       <h3 class="font-label text-label-lg">${g.judul || 'Foto'}${n ? html` <span class="text-light-on-surface-variant">(${n})</span>` : ''}</h3>
-      ${n < MAX_PER_GROUP ? html`<label class="btn-sm btn cursor-pointer bg-light-secondary-container text-light-on-secondary-container">${icon('add_a_photo', 'text-[18px]')}Tambah
-        <input type="file" accept="image/*" multiple class="sr-only" data-add-photo></label>` : html`<span class="font-label text-label-sm text-light-on-surface-variant">Maks ${MAX_PER_GROUP} foto</span>`}
+      ${n < MAX_PER_GROUP ? html`<button type="button" data-add-photo class="btn-sm btn bg-light-secondary-container text-light-on-secondary-container">${icon('add_a_photo', 'text-[18px]')}Tambah</button>` : html`<span class="font-label text-label-sm text-light-on-surface-variant">Maks ${MAX_PER_GROUP} foto</span>`}
     </div>
     ${n ? html`<div class="grid grid-cols-2 gap-gutter-sm">${g.photos.map((p, k) => photoView(r, p, k, n))}</div>` : ''}
   </div>`;
@@ -102,10 +102,9 @@ export function bind(root, ctx) {
   };
   const photosOf = (x, si, gi) => x.fotoSections[si].groups[gi].photos;
 
-  on(root, 'change', '[data-add-photo]', async (e, t) => {
+  on(root, 'click', '[data-add-photo]', async (e, t) => {
     const { si, gi } = at(t);
-    const files = [...t.files];
-    t.value = '';
+    const files = await pickPhotos({ title: ctx.report.fotoSections[si].groups[gi].judul || 'Tambah Foto', multiple: true });
     const room = MAX_PER_GROUP - photosOf(ctx.report, si, gi).length;
     if (files.length > room) toast(`Maksimal ${MAX_PER_GROUP} foto per grup; ${files.length - room} foto tidak ditambahkan.`, 'error');
     // Tiap foto masuk laporan begitu selesai dikompres: tampil langsung, dan tidak tertinggal bila petugas pindah halaman.

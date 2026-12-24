@@ -134,6 +134,10 @@ editor Apps Script lalu **Deploy → Manage deployments → Edit → Version: Ne
 - Tanpa sinyal: semua tetap tersimpan di perangkat. Foto, PDF, dan foto surat tugas dikirim otomatis saat
   ada sinyal (lihat tanda *Menunggu sinyal* / *Tersimpan di Drive*). Tombol panah melingkar di atas
   mengirim data sekarang juga dan mengecek versi aplikasi baru.
+- Foto surat tugas dan foto kegiatan bisa diambil dari kamera, galeri, tombol **Tempel** (papan klip),
+  Ctrl+V di komputer selama menu foto terbuka, atau link Google Drive / Google Photos. Link diambil lewat
+  Apps Script tanpa akses akun kantor, jadi file harus dibagikan ke "Siapa saja yang memiliki link".
+  WhatsApp tidak punya link foto: simpan fotonya ke galeri, atau salin lalu tempel.
 - Pasang ke layar utama HP: menu Chrome → **Tambahkan ke layar utama**.
 - Mengedit laporan yang sudah *Selesai* mengembalikannya ke *Draft*; buat PDF lagi untuk menimpa PDF di Drive.
 
@@ -177,5 +181,6 @@ Versi Firebase JS SDK dipin di `js/config.js` (`FIREBASE_VERSION`), di semua imp
 | "URL Apps Script belum diisi" | Isi `GATEWAY_URL` di `js/config.js` (langkah 2.7). |
 | Foto lama berstatus *Antre* | Perangkat belum online, atau laporan belum tersinkron; antrean mencoba ulang otomatis. Biarkan aplikasi terbuka: unggahan berhenti bila aplikasi ditutup atau layar mati. |
 | Beranda/Laporan Saya: "Daftar laporan belum termuat" | Firestore belum menjawab dalam 8 detik (sinyal lemah, atau penyimpanan HP macet setelah kamera dipakai). Tekan **Muat ulang**; foto di antrean tetap aman. |
+| Foto dari link: "tidak bisa dibuka atau bukan foto" | File Drive belum dibagikan ke "Siapa saja yang memiliki link", atau link Google Photos sudah tidak aktif. Untuk album Google Photos, yang terambil hanya foto sampulnya: bagikan satu foto saja. |
 | Kartu laporan "Gagal unggah: …" | Apps Script menolak file (mis. akun belum disetujui). Perbaiki penyebabnya; antrean mencoba lagi tiap 10 menit. |
 | Pantau Laporan "Gagal memuat" dengan tautan indeks | Jalankan ulang `firebase deploy --only firestore:indexes`, atau buka tautan itu untuk membuat indeks. |

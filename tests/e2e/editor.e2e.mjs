@@ -114,7 +114,8 @@ test('online OCR: review dialog marks unread fields, "Pakai" fills the form', as
   await p2.goto('http://127.0.0.1:5050/?emulator#/laporan/baru');
   await p2.getByText('Isi Otomatis dari Surat Tugas').waitFor();
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-  await p2.locator('[data-ocr-file]').setInputFiles({ name: 'surat.png', mimeType: 'image/png', buffer: png });
+  await p2.getByRole('button', { name: 'Foto Surat Tugas' }).click();
+  await p2.locator('dialog [data-pick-gallery]').setInputFiles({ name: 'surat.png', mimeType: 'image/png', buffer: png });
   const dlg = p2.locator('dialog');
   await dlg.getByText('Hasil Baca Surat Tugas').waitFor();
   assert.equal(action, 'ocr');
@@ -127,6 +128,69 @@ test('online OCR: review dialog marks unread fields, "Pakai" fills the form', as
   assert.equal(await p2.locator('[data-field=namaSurvei]').inputValue(), 'KSA Bulan Oktober Tahun 2026');
   await p2.getByText('Desa Mngeswaen (Fena Fafan)').waitFor();
   assert.equal(await p2.locator('[data-date=mulai]').inputValue(), '2026-10-26');
+});
+
+const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+// Tempel gambar seperti Ctrl+V: event paste berisi file, dikirim ke elemen yang sedang fokus.
+const pasteImage = (pg) => pg.evaluate((b64) => {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const dt = new DataTransfer();
+  dt.items.add(new File([bytes], 'tempel.png', { type: 'image/png' }));
+  (document.activeElement || document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+}, PNG_B64);
+
+test('sumber foto: Ctrl+V di Foto Surat Tugas, link Google Drive dan tombol Tempel di Foto Kegiatan', async () => {
+  await ownerSet('photoCategories/c1', { judul: 'Sampai di Desa {desa}', urutan: 1, aktif: true });
+  const { page: p3, ctx } = await newPage(env.browser);
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:5050' });
+  const calls = [];
+  await fakeGateway(p3, (b) => {
+    calls.push(b.action === 'fetchImage' ? `fetchImage ${b.url}` : b.action);
+    if (b.action === 'ocr') return { text: SURAT };
+    if (b.action === 'fetchImage') return { base64: PNG_B64, mimeType: 'image/png' };
+    return { driveFileId: `d${calls.length}` };
+  });
+  await p3.getByText('Masuk Petugas Lapangan').waitFor();
+  await signIn(p3, 'melsi@example.com', 'melsi');
+  await p3.getByText('Halo, Melsi Solin Syauta').waitFor();
+  await p3.goto('http://127.0.0.1:5050/?emulator#/laporan/baru');
+  await p3.getByText('Isi Otomatis dari Surat Tugas').waitFor();
+
+  // Ctrl+V di luar tempat foto surat tugas tidak melakukan apa-apa.
+  await pasteImage(p3);
+  await p3.waitForTimeout(300);
+  assert.equal(calls.includes('ocr'), false);
+
+  await p3.getByRole('button', { name: 'Foto Surat Tugas' }).click();
+  const picker = p3.locator('dialog[data-picker]');
+  for (const name of ['Ambil Foto', 'Galeri', 'Tempel']) await picker.getByText(name, { exact: true }).waitFor();
+  await pasteImage(p3);
+  await p3.locator('dialog').getByText('Hasil Baca Surat Tugas').waitFor();
+  assert.ok(calls.includes('ocr'));
+  await p3.locator('dialog').getByRole('button', { name: 'Pakai' }).click();
+  await p3.getByText('Desa Mngeswaen (Fena Fafan)').waitFor();
+
+  await p3.locator('[data-goto="2"]').click();
+  await p3.getByText('Sampai di Desa Mngeswaen').waitFor();
+  await p3.locator('[data-add-photo]').first().click();
+  await picker.locator('[data-pick-url]').fill('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing');
+  await picker.getByRole('button', { name: 'Ambil', exact: true }).click();
+  await p3.locator('[data-photo]').first().waitFor();
+  assert.ok(calls.includes('fetchImage https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing'));
+
+  await p3.evaluate(async (b64) => {
+    const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' });
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  }, PNG_B64);
+  await p3.locator('[data-add-photo]').first().click();
+  await picker.getByRole('button', { name: 'Tempel', exact: true }).click();
+  await p3.locator('[data-photo]').nth(1).waitFor();
+
+  // Tanpa menu terbuka, Ctrl+V tidak menambah foto.
+  await pasteImage(p3);
+  await p3.waitForTimeout(300);
+  assert.equal(await p3.locator('[data-photo]').count(), 2);
+  await ctx.close();
 });
 
 test('jam mulai follows previous jam selesai; changing it later offers to shift', async () => {

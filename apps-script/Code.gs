@@ -261,6 +261,32 @@ function reportForPhoto(reportId, ctx) {
 
 function today() { return Utilities.formatDate(new Date(), 'Asia/Jayapura', 'yyyy-MM-dd'); }
 
+// ── Gambar dari link (Google Drive / Google Photos) ──────────────────
+// Diambil tanpa token akun kantor, jadi hanya file yang dibagikan "Siapa saja yang memiliki link"
+// yang bisa dibuka; file pribadi di Drive kantor tidak bisa dibaca lewat jalur ini.
+var LINK_MAX = 15 * 1024 * 1024;
+var LINK_HINT = 'Buka berbagi file itu, ubah akses menjadi "Siapa saja yang memiliki link", lalu coba lagi.';
+
+function publicFetch(url) {
+  return UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+}
+
+function driveLinkUrl(url) {
+  var m = url.match(/^https:\/\/(?:drive|docs)\.google\.com\/(?:file\/d\/([\w-]{20,})|(?:open|uc)\?(?:[^#]*&)?id=([\w-]{20,}))/);
+  if (!m) return null;
+  var key = url.match(/[?&]resourcekey=([\w-]+)/);
+  return 'https://drive.google.com/uc?export=download&id=' + (m[1] || m[2]) + (key ? '&resourcekey=' + key[1] : '');
+}
+
+function photosImageUrl(url) {
+  if (!/^https:\/\/(?:photos\.app\.goo\.gl|photos\.google\.com)\//.test(url)) return null;
+  var page = publicFetch(url);
+  var m = page.getResponseCode() === 200 &&
+    page.getContentText().match(/property="og:image"\s+content="(https:\/\/lh\d\.googleusercontent\.com\/[^"=\s]+)/);
+  if (!m) fail('LINK_DENIED', 'Foto di link Google Photos tidak bisa dibuka. Pastikan link berbagi masih aktif.');
+  return m[1] + '=w2048-h2048';
+}
+
 // ── Aksi ─────────────────────────────────────────────────────────────
 var ACTIONS = {
   uploadPhoto: function (b, ctx) {
@@ -328,6 +354,18 @@ var ACTIONS = {
       trashed++;
     });
     return { trashed: trashed };
+  },
+
+  fetchImage: function (b) {
+    var url = String(b.url || '').trim();
+    var src = driveLinkUrl(url) || photosImageUrl(url);
+    if (!src) fail('BAD_REQUEST', 'Link harus dari Google Drive atau Google Photos');
+    var res = publicFetch(src);
+    var blob = res.getBlob(), type = String(blob.getContentType() || '');
+    if (res.getResponseCode() !== 200 || type.indexOf('image/') !== 0) fail('LINK_DENIED', 'File di link itu tidak bisa dibuka atau bukan foto. ' + LINK_HINT);
+    var bytes = blob.getBytes();
+    if (bytes.length > LINK_MAX) fail('BAD_REQUEST', 'Foto di link terlalu besar (maks 15 MB)');
+    return { base64: Utilities.base64Encode(bytes), mimeType: type.split(';')[0] };
   },
 
   ocr: function (b) {
