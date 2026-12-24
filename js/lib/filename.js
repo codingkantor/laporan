@@ -1,6 +1,8 @@
 const SINGKAT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 export const JENIS = { translok: 'Translok', perjadin: 'Perjalanan Dinas' };
 
+export const judulLaporan = (jenis) => (jenis === 'translok' ? 'LAPORAN KUNJUNGAN' : 'LAPORAN PERJALANAN DINAS');
+
 const clean = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
 
 function rentangSingkat(start, end) {

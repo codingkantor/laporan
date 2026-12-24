@@ -4,6 +4,7 @@ import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
 import { KOLOM_KEGIATAN, buildKegiatanBody, photoRows, pageRule, sectionNewPage, fitBox } from '../lib/pdf-layout.js';
 import { renderDays } from '../lib/report-model.js';
+import { judulLaporan } from '../lib/filename.js';
 
 const PAGE_W = 210, PAGE_H = 297, M = 20, CONTENT_W = PAGE_W - 2 * M, BOTTOM = PAGE_H - M;
 const LINE = { lineColor: [0, 0, 0], lineWidth: 0.2 };
@@ -16,7 +17,7 @@ export function generatePdf(report, profile, images, { jsPDF, autoTable }) {
 
   // 1. Judul
   doc.setFont('times', 'bold').setFontSize(14);
-  doc.text('LAPORAN PERJALANAN DINAS', PAGE_W / 2, M, { align: 'center' });
+  doc.text(judulLaporan(report.jenis), PAGE_W / 2, M, { align: 'center' });
 
   // 2. Identitas
   const tanggal = report.tanggalMulai ? formatTanggalTugas(report.tanggalMulai, report.tanggalSelesai) : '';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pdfFileName } from '../js/lib/filename.js';
+import { pdfFileName, judulLaporan } from '../js/lib/filename.js';
 
 test('pdfFileName', () => {
   assert.equal(pdfFileName({ userName: 'Melsi Solin Syauta', jenis: 'perjadin', namaSurvei: 'Survei Kesejahteraan',
@@ -28,4 +28,9 @@ test('fotoFileNames: uploaded photos numbered in PDF order, named after their gr
     { id: 'dA', name: '01 - Sampai di Desa Leksula' },
     { id: 'dB', name: '03 - Kegiatan Pendataan' }, // c belum terunggah: nomornya tetap terpakai
     { id: 'dD', name: '04 - Dokumentasi Transport' }]);
+});
+
+test('judulLaporan: Translok = Laporan Kunjungan, Perjalanan Dinas tetap', () => {
+  assert.equal(judulLaporan('translok'), 'LAPORAN KUNJUNGAN');
+  assert.equal(judulLaporan('perjadin'), 'LAPORAN PERJALANAN DINAS');
 });

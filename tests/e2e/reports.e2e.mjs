@@ -45,7 +45,7 @@ test('beranda: statistik dan laporan terbaru milik sendiri', async () => {
 
 test('lihat laporan: pratinjau A4 baca saja', async () => {
   await page.goto('http://127.0.0.1:5050/?emulator#/laporan/r1');
-  await page.getByText('LAPORAN PERJALANAN DINAS').waitFor();
+  await page.getByText('LAPORAN KUNJUNGAN').waitFor(); // r1 Translok
   await page.getByRole('heading', { name: 'Laporan Satu' }).waitFor();
 });
 

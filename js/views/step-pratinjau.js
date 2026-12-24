@@ -6,7 +6,7 @@ import { validateReport, renderDays } from '../lib/report-model.js';
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
 import { KOLOM_KEGIATAN, buildKegiatanBody, photoRows, pageRule, sectionNewPage } from '../lib/pdf-layout.js';
-import { pdfFileName } from '../lib/filename.js';
+import { pdfFileName, judulLaporan } from '../lib/filename.js';
 import { generatePdf } from '../services/pdf.js';
 import { getImage, queuePdf } from '../services/uploads.js';
 import { blobToDataUrl } from '../services/images.js';
@@ -25,7 +25,7 @@ export function a4(r, profile) {
   const body = buildKegiatanBody(renderDays(r));
   const sections = r.fotoSections.filter((s) => s.groups.some((g) => g.photos.length));
   return html`<div class="flex flex-col gap-gutter-md overflow-x-auto bg-white p-gutter-lg text-[12px] leading-snug text-black shadow" style="font-family:'Times New Roman',Times,serif">
-    <h3 class="text-center text-[15px] font-bold">LAPORAN PERJALANAN DINAS</h3>
+    <h3 class="text-center text-[15px] font-bold">${judulLaporan(r.jenis)}</h3>
     <table><tbody>${ident.map(([k, v]) => html`<tr><td class="w-32 align-top">${k}</td><td class="w-3 align-top">:</td><td>${v}</td></tr>`)}</tbody></table>
     <table class="w-full table-fixed border-collapse">
       <colgroup>${KOLOM_KEGIATAN.map((mm) => html`<col style="width:${(mm / 1.7).toFixed(1)}%">`)}</colgroup>
