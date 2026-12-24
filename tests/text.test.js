@@ -25,11 +25,19 @@ test('formatJam & nextJamMulai', () => {
   assert.equal(nextJamMulai([{ jamSelesai: '08:20' }, { jamSelesai: '12:30' }]), '12:30');
 });
 
-test('extractNamaSurvei', () => {
-  assert.equal(extractNamaSurvei('Pendataan Survei Kesejahteraan Tahun 2026'), 'Survei Kesejahteraan');
-  assert.equal(extractNamaSurvei('Melakukan Pendataan KSA Bulan Oktober Tahun 2026'), 'KSA Bulan Oktober');
+test('extractNamaSurvei: starts at Survei/Sensus/Updating Direktori/Pencacahan, else after Pendataan/Pengawasan/dalam rangka; keeps the year', () => {
+  assert.equal(extractNamaSurvei('Pendataan Survei Kesejahteraan Tahun 2026'), 'Survei Kesejahteraan Tahun 2026');
+  assert.equal(extractNamaSurvei('Melakukan Pendataan KSA Bulan Oktober Tahun 2026'), 'KSA Bulan Oktober Tahun 2026');
   assert.equal(extractNamaSurvei('Pendataan Survei Komoditas Strategis (VKOMSTRAT2026) Triwulan III Tahun 2026'),
-    'Survei Komoditas Strategis (VKOMSTRAT2026) Triwulan III');
+    'Survei Komoditas Strategis (VKOMSTRAT2026) Triwulan III Tahun 2026');
+  assert.equal(extractNamaSurvei('Melakukan Perjalanan Dinas dalam Rangka Pengawasan Pemutakhiran UTP Tanaman Pangan Survei Ubinan Palawija Subround 1 Tahun 2027'),
+    'Survei Ubinan Palawija Subround 1 Tahun 2027');
+  assert.equal(extractNamaSurvei('Melakukan kunjungan dalam kota dalam rangka Pemutakhiran Daftar Rumah Tangga Triwulan I Survei Pola Konsumsi Rumah Tangga (SPKRT) Tahun 2027'),
+    'Survei Pola Konsumsi Rumah Tangga (SPKRT) Tahun 2027');
+  assert.equal(extractNamaSurvei('Melakukan Pendataan Sensus Ekonomi Tahun 2026'), 'Sensus Ekonomi Tahun 2026');
+  assert.equal(extractNamaSurvei('Melakukan Pengawasan Updating Direktori Usaha Tahun 2026'), 'Updating Direktori Usaha Tahun 2026');
+  assert.equal(extractNamaSurvei('Melakukan Pencacahan Sakernas Agustus Tahun 2026'), 'Pencacahan Sakernas Agustus Tahun 2026');
+  assert.equal(extractNamaSurvei('Melakukan kunjungan dalam rangka Koordinasi Statistik Sektoral Tahun 2026'), 'Koordinasi Statistik Sektoral Tahun 2026');
 });
 
 test('chainJam: next start empty is filled silently', async () => {

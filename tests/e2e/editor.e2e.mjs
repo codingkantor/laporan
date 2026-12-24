@@ -33,7 +33,7 @@ test('identitas: fields, desa picker, date range → 10 day cards, autosaved', a
   reportId = idFromUrl();
   await page.locator('[data-field=nomorSurat]').fill('T-112/8109/VS.330/2026');
   await page.locator('[data-field=kegiatan]').fill('Melakukan Pendataan Survei Kesejahteraan Tahun 2026');
-  assert.equal(await page.locator('[data-field=namaSurvei]').inputValue(), 'Survei Kesejahteraan');
+  assert.equal(await page.locator('[data-field=namaSurvei]').inputValue(), 'Survei Kesejahteraan Tahun 2026');
   for (const q of ['hot', 'oki']) {
     await page.locator('[data-desa-search]').fill(q);
     await page.locator('[data-add-desa]').first().click();
@@ -124,7 +124,7 @@ test('online OCR: review dialog marks unread fields, "Pakai" fills the form', as
   await dlg.getByRole('button', { name: 'Pakai' }).click();
   await p2.getByText('Surat Tugas terbaca — silakan periksa kembali sebelum lanjut.').waitFor();
   assert.equal(await p2.locator('[data-field=nomorSurat]').inputValue(), 'T-159C/81093/VS.330/2026');
-  assert.equal(await p2.locator('[data-field=namaSurvei]').inputValue(), 'KSA Bulan Oktober');
+  assert.equal(await p2.locator('[data-field=namaSurvei]').inputValue(), 'KSA Bulan Oktober Tahun 2026');
   await p2.getByText('Desa Mngeswaen (Fena Fafan)').waitFor();
   assert.equal(await p2.locator('[data-date=mulai]').inputValue(), '2026-10-26');
 });

@@ -105,12 +105,18 @@ export function shiftJam(rows, fromIndex, menit) {
   return { rows: out, clamped };
 }
 
+// Nama survei dari kalimat kegiatan, "Tahun YYYY" tetap ikut: mulai di kata Survei/Sensus/
+// Updating Direktori/Pencacahan yang paling awal, atau setelah Pendataan/Pengawasan/dalam rangka terakhir.
+const AWAL_SURVEI = /\b(?:Survei|Sensus|Updating\s+Direktori|Pencacahan)\b/i;
 export function extractNamaSurvei(kegiatan) {
-  return (kegiatan || '')
-    .replace(/^\s*melakukan\s+/i, '')
-    .replace(/^\s*pendataan\s+/i, '')
-    .replace(/\s*tahun\s+\d{4}\s*$/i, '')
-    .trim();
+  let t = (kegiatan || '').replace(/^\s*melakukan\s+/i, '').trim();
+  const k = t.search(AWAL_SURVEI);
+  if (k >= 0) t = t.slice(k);
+  else {
+    const m = [...t.matchAll(/\b(?:pendataan|pengawasan|dalam\s+rangka)\s+/gi)].pop();
+    if (m) t = t.slice(m.index + m[0].length);
+  }
+  return t.trim();
 }
 
 // Judul laporan di kartu dan daftar: nama survei + "Tahun YYYY" (dari kegiatan, atau tahun tanggal tugas).

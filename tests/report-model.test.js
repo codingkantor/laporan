@@ -105,7 +105,7 @@ test('applySuratTugas fills empty report, keeps only matched desa', () => {
   assert.deepEqual(applySuratTugas(r, PARSED, MATCHED), {
     nomorSurat: 'T-159B/81093/VS.330/2026',
     kegiatan: 'Melakukan Pendataan KSA Bulan Oktober Tahun 2026',
-    namaSurvei: 'KSA Bulan Oktober',
+    namaSurvei: 'KSA Bulan Oktober Tahun 2026',
     pembebanan: 'GG 8130 BMA 007 005 A 524113',
     tempatTugas: [MATCHED[0]],
     tanggalMulai: '2026-10-26', tanggalSelesai: '2026-10-26', jenis: 'translok',

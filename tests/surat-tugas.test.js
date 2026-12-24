@@ -72,3 +72,56 @@ test('single date without range', () => {
   assert.equal(r.tanggalMulai, '2026-08-06');
   assert.equal(r.tanggalSelesai, '2026-08-06');
 });
+
+// Surat "Menimbang / Mengingat / Memberi Tugas / Kepada / Untuk": "untuk melakukan kegiatan tersebut" muncul lebih dulu.
+const KEPADA_UNTUK = `SURAT TUGAS NOMOR : T-245/81093/VS.310/2026
+Menimbang : 1. Surat Plh. Kepala Badan Pusat Statistik Provinsi Maluku No. B-1020/81000/DL.230/2026 Perihal Survei Ubinan 2027
+2. bahwa dalam rangka pengawasan pelaksanaan Kegiatan Pemutakhiran Survei Ubinan Tanaman Pangan Palawija Subround 1 Tahun 2027, BPS Kabupaten Buru Selatan menugaskan petugas pengawas sesuai dengan ketentuan yang berlaku
+3. bahwa untuk memenuhi ketentuan butir 1, maka perlu menugaskan Pegawai BPS Kabupaten Buru Selatan tersebut dalam Surat Tugas ini untukmelakukan kegiatan tersebut
+Mengingat : 1. Undang-Undang Nomor 16 Tahun 1997 tentang Statistik;
+Memberi Tugas
+Kepada : Andi Lestaluhu, S.Tr.Stat.
+Untuk : Melakukan Perjalanan Dinas dalam Rangka Pengawasan Pemutakhiran UTP Tanaman Pangan Survei Ubinan Palawija Subround 1 Tahun 2027 di
+Desa Waelikut dan Desa Waemasing di Kecamatan Waisama pada tanggal 21 Desember 2026 s.d. 23 Desember 2026
+Pembebanan : GG 8130 BMA 007 052 A 524113 1
+Namrole, 18 Desember 2026`;
+
+test('format Kepada/Untuk: kegiatan from "Untuk :", place stops before "pada tanggal", name from "Kepada :"', () => {
+  assert.deepEqual(parseSuratTugas(KEPADA_UNTUK), {
+    nomor: 'T-245/81093/VS.310/2026', nama: 'Andi Lestaluhu, S.Tr.Stat.',
+    kegiatan: 'Melakukan Perjalanan Dinas dalam Rangka Pengawasan Pemutakhiran UTP Tanaman Pangan Survei Ubinan Palawija Subround 1 Tahun 2027',
+    tempatText: 'Desa Waelikut dan Desa Waemasing Kecamatan Waisama',
+    tanggalMulai: '2026-12-21', tanggalSelesai: '2026-12-23',
+    pembebanan: 'GG 8130 BMA 007 052 A 524113 1',
+  });
+});
+
+test('"Desa X di Kecamatan Y" and the typo "di Desa di Desa X" drop the extra "di"; trailing ":" of the next column is cut', () => {
+  const lektama = `SURAT TUGAS NOMOR : T-508/81094/VS.330/2026 Yang bertandatangan di bawah ini: Kepala BPS Kabupaten Buru Selatan Memberi tugas kepada:
+Nama
+Jabatan
+Tujuan/Tugas
+Waktu Pelaksanaan
+Pembebanan
+: Maria Tasidjawa
+: Petugas Pendataan Lapangan (PPL Survei)
+: Melakukan kunjungan dalam kota dalam rangka Pemutakhiran Daftar Rumah Tangga Triwulan I Survei Pola Konsumsi Rumah Tangga (SPKRT) Tahun 2027 di Desa Lektama di Kecamatan
+Namrole
+: 07 Desember 2026 s.d. 07 Desember 2026
+: GG 2903 BMA 007 051 A 524113 1
+Transport lokal SPKRT`;
+  const a = parseSuratTugas(lektama);
+  assert.equal(a.tempatText, 'Desa Lektama Kecamatan Namrole');
+  assert.equal(a.pembebanan, 'GG 2903 BMA 007 051 A 524113 1');
+  assert.equal(a.nama, 'Maria Tasidjawa', '"kepada:" in lower case is not the name label');
+
+  const ganda = parseSuratTugas(`Nama : Johan Latuconsina
+Jabatan : -
+Tujuan/Tugas : Melakukan Pendataan KSA Bulan Maret Tahun 2026
+di Desa di Desa Mngeswaen Kecamatan Fena Fafan
+Waktu Pelaksanaan 25 Maret 2026 s.d. 25 Maret 2026
+Pembebanan GG 2910 BMA.007 051.0A 524113
+Namrole, 24 Maret 2026`);
+  assert.equal(ganda.tempatText, 'Desa Mngeswaen Kecamatan Fena Fafan');
+  assert.equal(ganda.pembebanan, 'GG 2910 BMA.007 051.0A 524113');
+});

@@ -31,16 +31,24 @@ export function parseSuratTugas(text) {
   }
 
   let kegiatan = null, tempatText = null;
-  const keg = t.match(/(Melakukan\s.+?Tahun\s+\d{4})/i);
+  // Label "Untuk :" / "Tujuan/Tugas :" dulu; cadangannya "Melakukan" berhuruf besar, karena
+  // "untuk melakukan kegiatan tersebut" di bagian Menimbang juga diakhiri "... Tahun 1997".
+  const keg = t.match(/\b(?:Untuk|Tujuan\/Tugas)\s*:\s*(Melakukan\s.+?Tahun\s+\d{4})/i)
+    ?? t.match(/\b(Melakukan\s.+?Tahun\s+\d{4})/);
   if (keg) {
     kegiatan = keg[1];
     const rest = t.slice(keg.index + keg[0].length);
-    tempatText = first(new RegExp(`^\\s*di\\s+(.+?)(?=\\s+(?:Waktu|Pembebanan)\\b|\\s+${DATE}|$)`, 'i'), rest);
+    tempatText = first(new RegExp(`^\\s*di\\s+(.+?)(?=\\s+(?:Waktu|Pembebanan)\\b|\\s+pada\\s+tanggal\\b|\\s*:|\\s+${DATE}|$)`, 'i'), rest);
+    // "Desa X di Kecamatan Y" -> "Desa X Kecamatan Y"; salah ketik "Desa di Desa X" -> "Desa X".
+    if (tempatText) tempatText = tempatText.replace(/\b(?:Desa\s+)?di\s+(?=(?:Desa|Kecamatan)\b)/gi, '').trim() || null;
   }
 
-  const pembebanan = first(/(GG[\s.]*\d{4}.*?\d{6})/, t);
+  // Digit tunggal penutup ("... 524113 1") ikut, tetapi bukan tanggal yang menyusul.
+  const pembebanan = first(new RegExp(`(GG[\\s.]*\\d{4}.*?\\d{6}(?:\\s+\\d(?!\\d)(?!\\s+(?:${BULAN_RE})))?)`), t);
 
+  // "Kepada :" berhuruf besar saja: "Memberi tugas kepada:" bukan label nama.
   let nama = first(/\bNama\s*:\s*(.+?)(?=\s+Jabatan\b|\s*:|$)/i, t)
+    ?? first(/\bKepada\s*:\s*(.+?)(?=\s+Untuk\b|\s*:|$)/, t)
     ?? first(/\bPembebanan\s*:\s*([^:]+?)\s*:/i, t);
   if (nama && (/\d/.test(nama) || nama.length > 60)) nama = null;
 
