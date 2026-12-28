@@ -250,7 +250,7 @@ async function reviewAndApply(ctx, text) {
     ${tag === 'textarea' ? html`<textarea class="field" rows="2" name="${name}">${value || ''}</textarea>` : html`<input class="field" name="${name}" value="${value || ''}">`}</label>`;
   const fd = await formDialog('Hasil Baca Surat Tugas', html`<div class="flex max-h-[60vh] flex-col gap-gutter-md overflow-y-auto">
     ${field('nomor', 'Nomor Surat Tugas', p.nomor)}
-    ${field('atasNama', 'Laporan atas nama', p.nama || ctx.report.userName)}
+    ${field('atasNama', 'Laporan atas nama', p.nama)}
     ${field('kegiatan', 'Kegiatan', p.kegiatan, 'textarea')}
     <fieldset class="flex flex-col gap-gutter-xs"><legend class="field-label">Tempat Tugas${known.length ? '' : unread}</legend>
       ${known.map((m) => html`<label class="flex items-center gap-gutter-sm font-body text-body-md"><input type="checkbox" name="desa" value="${m.desaId}" checked> ${namaTempat(m)}${m.kecamatan ? ` (${m.kecamatan})` : ''}</label>`)}
@@ -268,7 +268,8 @@ async function reviewAndApply(ctx, text) {
     tanggalMulai: fd.get('mulai'), tanggalSelesai: fd.get('selesai') };
   ctx.ocrNote = 'ok';
   await commit(ctx, applySuratTugas(ctx.report, edited, desa));
-  await setAtasNama(ctx, fd.get('atasNama'), { asIs: true }); // setelah isi surat: Batal hanya menolak nama
+  // Setelah isi surat: Batal hanya menolak nama. Kosong (tidak terbaca): nama laporan tidak diubah.
+  if (fd.get('atasNama').trim()) await setAtasNama(ctx, fd.get('atasNama'), { asIs: true });
 }
 
 // Hasil OCR dari antrean (dibaca saat offline): hanya mengisi field yang masih kosong.
