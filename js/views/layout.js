@@ -15,8 +15,11 @@ export function netChip() {
 }
 
 // Tombol sinkron (panah melingkar): kirim data tertunda dan cek versi baru (js/services/sync.js, dipasang di main.js).
-export const syncButton = (cls = 'hover:bg-white/10') => html`<button type="button" data-sync class="rounded-full p-1.5 ${cls}"
-  aria-label="Sinkronkan data dan cek pembaruan" title="Sinkronkan data dan cek pembaruan">${icon('refresh')}</button>`;
+// Tanda seru merah: versi baru sudah terunduh dan belum dipakai.
+export const syncButton = (cls = 'hover:bg-white/10') => html`<span class="relative inline-flex"><button type="button" data-sync class="rounded-full p-1.5 ${cls}"
+  aria-label="Sinkronkan data dan cek pembaruan" title="Sinkronkan data dan cek pembaruan">${icon('refresh')}</button><span data-update-badge role="img" aria-label="Versi baru tersedia" ${state.updateReady ? '' : html`hidden`}
+  class="pointer-events-none absolute -right-0.5 -top-0.5 h-[18px] w-[18px] rounded-full bg-light-error text-center font-label text-[12px] font-bold leading-[18px] text-light-on-error">!</span></span>`;
+export const tandaiPembaruan = () => document.querySelectorAll('[data-update-badge]').forEach((b) => { b.hidden = !state.updateReady; });
 const headerRight = () => html`<div class="flex shrink-0 items-center gap-1">${syncButton()}${netChip()}</div>`;
 
 function appHeader({ title, subtitle, back, step } = {}, sidebar = false) {

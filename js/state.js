@@ -7,6 +7,7 @@ export const state = {
   adminsLoaded: false, // daftar admin sudah terbaca untuk pengguna ini
   online: navigator.onLine,
   pendingUploads: 0,   // jumlah item antrean (foto/PDF) yang belum terkirim
+  updateReady: null,   // versi baru yang sudah terunduh lengkap dan menunggu dipakai
 };
 
 export const isAdmin = () => !!state.user && state.adminUids.includes(state.user.uid);

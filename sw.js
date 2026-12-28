@@ -1,7 +1,8 @@
 // Service worker Lapor Jejak: aplikasi tetap terbuka tanpa sinyal (blueprint §5).
-// File aplikasi disimpan saat pemasangan, lalu disajikan dari cache sambil diperbarui di latar
-// (deploy baru terpakai pada pembukaan berikutnya, atau lewat tombol sinkron). Naikkan versi setiap deploy.
-const CACHE_VERSION = '1.2.20'; // sama dengan js/version.js dan version.json
+// Semua file versi ini disimpan saat pemasangan, lalu selalu disajikan dari cache itu (versi tidak pernah tercampur).
+// Deploy baru terpasang di latar dan menunggu sampai pengguna menekan Perbarui (js/services/update.js) atau aplikasi
+// ditutup penuh. Naikkan versi setiap deploy: tanpa itu perubahan file tidak sampai ke pengguna.
+const CACHE_VERSION = '1.2.21'; // sama dengan js/version.js dan version.json
 const APP_CACHE = `lj-app-${CACHE_VERSION}`;
 
 // Setiap file yang dimuat browser wajib ada di sini (diperiksa tests/sw.test.js).
@@ -41,6 +42,7 @@ const FILES = [
   'js/services/push.js',
   'js/services/session.js',
   'js/services/sync.js',
+  'js/services/update.js',
   'js/services/uploads.js',
   'js/state.js',
   'js/ui.js',
@@ -70,10 +72,29 @@ const FILES = [
 
 const FIREBASE_FILES = ['app', 'auth', 'firestore'].map((m) => `https://www.gstatic.com/firebasejs/13.5.1/firebase-${m}.js`);
 
+// Versi sampai 1.2.20 tidak mengenal pop up pembaruan: langsung digantikan, seperti sebelumnya.
+const VERSI_LAMA = /^lj-app-1\.(?:[01]\.\d+|2\.(?:1?\d|20))$/;
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(APP_CACHE)
-    .then((c) => c.addAll([...FILES, ...FIREBASE_FILES].map((u) => new Request(u, { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const sudahAda = await caches.has(APP_CACHE);
+    const lama = (await caches.keys()).some((k) => VERSI_LAMA.test(k));
+    const c = await caches.open(APP_CACHE);
+    try {
+      await c.addAll([...FILES, ...FIREBASE_FILES].map((u) => new Request(u, { cache: 'reload' })));
+      // Server masih membagikan file versi sebelumnya (deploy belum merata): batalkan, dicoba lagi nanti.
+      if (!(await (await c.match('js/version.js')).text()).includes(`'${CACHE_VERSION}'`)) throw new Error('File aplikasi belum sesuai versi');
+    } catch (err) {
+      if (!sudahAda) await caches.delete(APP_CACHE);
+      throw err;
+    }
+    if (lama) await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data === 'versi') e.ports[0].postMessage(CACHE_VERSION);
+  if (e.data === 'perbarui') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
@@ -91,13 +112,10 @@ async function cacheFirst(req) {
   return res;
 }
 
-// File aplikasi: langsung dari cache, sambil mengambil versi terbaru untuk pembukaan berikutnya.
-async function staleWhileRevalidate(req, key) {
-  const cache = await caches.open(APP_CACHE);
-  const hit = await cache.match(key, { ignoreSearch: true });
-  const fresh = fetch(req).then((res) => { if (res.ok) cache.put(key, res.clone()); return res; });
-  if (hit) { fresh.catch(() => {}); return hit; }
-  return fresh;
+// File aplikasi: selalu dari cache versi ini; jaringan hanya bila filenya tidak ada di cache.
+async function dariVersiIni(req, key) {
+  const hit = await (await caches.open(APP_CACHE)).match(key, { ignoreSearch: true });
+  return hit || fetch(req);
 }
 
 self.addEventListener('fetch', (e) => {
@@ -109,7 +127,7 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.endsWith('/version.json')) return; // cek pembaruan selalu ke jaringan
   // Navigasi (rute hash) selalu ke index.html.
   const key = req.mode === 'navigate' ? new URL('index.html', self.registration.scope).href : url.origin + url.pathname;
-  e.respondWith(staleWhileRevalidate(req, key));
+  e.respondWith(dariVersiIni(req, key));
 });
 
 // Notifikasi push dari Apps Script (pesan data FCM). Selalu ditampilkan: iOS mencabut izin push

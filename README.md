@@ -102,7 +102,8 @@ sekali di editor (mis. `doGet`) dan izinkan akses barunya, baru buat versi baru.
 
 **Setiap memperbarui aplikasi (deploy):** naikkan nomor versi di tiga tempat dengan nilai yang sama,
 lalu commit dan push: `js/version.js` (`APP_VERSION`), `version.json`, dan `sw.js` (`CACHE_VERSION`).
-Petugas yang menekan tombol sinkron (panah melingkar) akan ditawari **Muat Ulang** ke versi baru.
+Versi baru diunduh di latar; setelah lengkap, pop up **Perbarui** / **Nanti** muncul di Beranda (tidak di editor laporan).
+Sesudah **Nanti**, tombol panah melingkar diberi tanda seru merah. Tanpa menaikkan nomor versi, perubahan tidak sampai ke petugas.
 `npm test` gagal bila ketiganya tidak sama. Bila `apps-script/Code.gs` ikut berubah, tempel ulang isinya di
 editor Apps Script lalu **Deploy → Manage deployments → Edit → Version: New version → Deploy** (URL tetap sama).
 
@@ -174,8 +175,8 @@ tools/tailwindcss.exe -i css/input.css -o css/app.css --minify
 ```
 
 **Setiap menambah/menghapus file** di `js/`, `fonts/`, atau `icons/`, perbarui daftar `FILES` di
-[sw.js](sw.js) (`npm test` memeriksanya). File yang berubah otomatis terpakai pada pembukaan berikutnya;
-naikkan `CACHE_VERSION` bila ingin cache lama dibuang sekaligus.
+[sw.js](sw.js) (`npm test` memeriksanya). Setiap mengubah file aplikasi,
+naikkan nomor versi: file disajikan dari cache versi itu saja, tidak diperbarui satu per satu.
 
 Versi Firebase JS SDK dipin di `js/config.js` (`FIREBASE_VERSION`), di semua impor `gstatic.com`, dan di `sw.js`.
 

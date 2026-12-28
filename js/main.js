@@ -7,10 +7,11 @@ import { route, start, renderNow, navigate } from './router.js';
 import { watchProfile, watchAdmins, watchUsers, setPetugasName, setUsersStatus } from './services/data.js';
 import { startQueue } from './services/uploads.js';
 import { syncNow } from './services/sync.js';
+import { pasangServiceWorker, tawarkanDiBeranda, berandaDibuka } from './services/update.js';
 import { html, mount } from './ui.js';
 import { renderLogin, renderPending } from './views/login.js';
 import { renderProfile } from './views/profile.js';
-import { appPage, netChip, setPendingCount } from './views/layout.js';
+import { appPage, netChip, setPendingCount, tandaiPembaruan } from './views/layout.js';
 import { createAndOpen, mountEditor } from './views/report-editor.js';
 import { renderHome } from './views/home.js';
 import { renderReportsList } from './views/reports-list.js';
@@ -95,7 +96,9 @@ subscribe(() => {
   if (complete && path === '/onboarding') return navigate('/');
   if (path === '/menunggu' && (isAdmin() || p?.status === 'disetujui')) return navigate('/');
   document.querySelectorAll('[data-net]').forEach((n) => { n.outerHTML = String(netChip()); });
+  tandaiPembaruan();
   renderNow();
+  tawarkanDiBeranda();
 });
 
 // Uji otomatis dengan Firebase Emulator saja: login tanpa popup Google.
@@ -113,6 +116,6 @@ start();
 navigator.storage?.persist?.().catch(() => {});
 
 // Aplikasi bisa dibuka tanpa sinyal setelah kunjungan pertama.
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch((e) => console.error('Service worker gagal dipasang:', e));
-}
+pasangServiceWorker();
+window.addEventListener('hashchange', berandaDibuka);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) berandaDibuka(); });
