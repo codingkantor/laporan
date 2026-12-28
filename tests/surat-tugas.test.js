@@ -221,3 +221,35 @@ test('P40 label column before "Memberi Tugas", values after it: the marker is ne
   const t109 = `${T109_LABELS}${T109_HEAD}Johan Latuconsina\nMitra BPS\n${v.slice(1).join('\n')}`;
   assert.equal(parseSuratTugas(t109).nama, 'Johan Latuconsina');
 });
+
+// OCR Drive bisa menulis blok surat dalam urutan apa pun; nama tidak boleh salah di urutan mana pun.
+const permutasi = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => permutasi([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [x, ...r])));
+function cobaSemuaUrutan(blok, nama) {
+  const salah = [];
+  for (const urutan of permutasi(Object.keys(blok))) {
+    const hasil = parseSuratTugas(urutan.map((k) => blok[k]).join('\n')).nama;
+    if (hasil !== nama) salah.push(`${urutan.join(' > ')}: ${hasil}`);
+  }
+  assert.deepEqual(salah.slice(0, 5), [], `${salah.length} urutan salah`);
+}
+const TTD = 'Namrole, 26 Agustus 2026\nKepala BPS Kabupaten\nBuru Selatan\nCitra Wally, SE.';
+for (const [bentuk, titik, awalan] of [['no colons', '', ''], ['colon column', ':\n:\n:\n:\n:', ''], ['values with colons', '', ': ']]) {
+  test(`nama right in every block order, Nama/Jabatan letter (${bentuk})`, () => {
+    const nilai = (jabatan) => ['Johan Latuconsina', jabatan, 'Melakukan Pemutakhiran SLS Survei Ubinan Palawija\nSubround 3 Tahun 2026 di Desa Waelikut Kecamatan\nWaesama',
+      '29 Agustus 2026 s.d 29 Agustus 2026', 'GG.8130.BMA.007.005.0A.524113.000711'].map((x) => awalan + x).join('\n');
+    for (const jabatan of ['Mitra BPS', '-']) {
+      cobaSemuaUrutan({ kop: 'BADAN PUSAT STATISTIK\nKABUPATEN BURU SELATAN\nSURAT TUGAS\nNOMOR : T-109/81093/VS.310/2026', yang: 'Yang bertandatangan di bawah ini:',
+        kepala: 'Kepala BPS Kabupaten Buru Selatan', memberi: 'Memberi tugas kepada:', label: `${T109_LABELS}${titik}`, nilai: nilai(jabatan), ttd: TTD }, 'Johan Latuconsina');
+    }
+  });
+  test(`nama right in every block order, Kepada/Untuk letter (${bentuk})`, () => {
+    cobaSemuaUrutan({ kop: 'BADAN PUSAT STATISTIK\nKABUPATEN BURU SELATAN\nSURAT TUGAS\nNOMOR : T-158/81093/VS.330/2026', menimbang: 'Menimbang\nMengingat',
+      isi: MENIMBANG.split('\n').slice(2).join('\n').replace(/Menimbang : |Mengingat : /g, ''), memberi: 'Memberi Tugas', label: `Kepada\nUntuk\nWaktu Pelaksanaan\nPembebanan\n${titik}`,
+      nilai: isian('Budi Mahulete').map((x) => awalan + x).join('\n'), ttd: TTD }, 'Budi Mahulete');
+  });
+}
+
+test('nama kept whole when OCR puts all values on one line', () => {
+  const s = `${T109_HEAD}Nama Jabatan Tujuan/Tugas Waktu Pelaksanaan Pembebanan\n: Johan Latuconsina : Mitra BPS : Melakukan Pendataan KSA Tahun 2026 di Desa Hote`;
+  assert.equal(parseSuratTugas(s).nama, 'Johan Latuconsina');
+});

@@ -20,34 +20,54 @@ function first(re, t, group = 1) {
 const LABEL = String.raw`(?:Nama|Kepada|Jabatan|NIP|Pangkat(?:\s*\/\s*Gol(?:ongan)?)?|Golongan|Tujuan\s*\/\s*Tugas|Untuk|Waktu\s+Pelaksanaan|Pembebanan)(?![A-Za-z])`;
 const barisDari = (text) => String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-// Kalimat surat lain yang bisa menempati tempat nama bila susunan OCR berubah.
-const BUKAN_NAMA = /^(?:Memberi|Melakukan|Kepala|Badan|Kabupaten|Yang|Surat|Nomor|Menimbang|Mengingat|Namrole)(?![A-Za-z])/i;
+// Kata di kop, kalimat surat, dan jabatan: baris yang memuatnya bukan nama orang.
+const BUKAN_NAMA = /(?<!\p{L})(?:Memberi|Tugas|Melakukan|Kepala|Badan|Pusat|Statistik|BPS|Kabupaten|Buru|Selatan|Yang|Surat|Nomor|Menimbang|Mengingat|Namrole|Undang|Peraturan|Presiden|Tahun|DIPA|Mitra|Petugas|Pegawai|Staf|Statistisi|Pranata)(?!\p{L})/iu;
+// Tiap kata berawalan huruf besar ("Johan Latuconsina, S.Tr.Stat."), kecuali bin/binti.
+const NAMA_ORANG = /^\p{Lu}[\p{L}.'’`-]*(?:(?:\s*,\s*|\s+)(?:\p{Lu}[\p{L}.'’`-]*|bin|binti))*[.,]?$/u;
 
-// Nama = isian "Nama" (atau "Kepada") sesudah "Memberi tugas (kepada)". Bila label terpisah dari nilai:
-// isian pertama sesudah deretan label, karena Nama/Kepada selalu baris pertama tabel.
+function namaOrang(v) {
+  // Baris berawalan ":" berisi nilai saja (": Nama : Jabatan : ..."), jadi kata sebelum ":" berikutnya bukan label.
+  const n = (/^\s*:/.test(v) ? v.replace(/^[\s:-]+/, '').split(':')[0] : v).replace(/^[\s:-]+/, '').replace(new RegExp(`\\s+${LABEL}.*$`, 'i'), '').replace(/\s+[A-Za-z/.]+\s*:.*$/, '').replace(/\s*:.*$/, '').trim();
+  return n.length <= 60 && NAMA_ORANG.test(n) && !BUKAN_NAMA.test(n) ? n : null;
+}
+
+// Nama = isian "Nama" (atau "Kepada") sesudah "Memberi tugas (kepada)". OCR bisa menulis kop, label, dan
+// nilai dalam urutan apa pun, jadi dicari berturut-turut: isian sebaris dengan label; baris tepat di atas
+// "Melakukan ..." (melewati Jabatan); lalu baris pertama sesudah label yang berbentuk nama orang.
 function bacaNama(text) {
-  const penanda = [...text.matchAll(/Memberi[ \t]+Tugas(?:[ \t]+kepada\b[ \t]*:?)?/gi)].at(-1);
-  const cari = (lines) => {
-    let i = lines.findIndex((l) => /^Nama(?![A-Za-z])/i.test(l));
-    // "Kepada" berhuruf besar saja: "memberi tugas kepada:" bukan label nama.
-    if (i < 0) i = lines.findIndex((l) => /^(?:Kepada|KEPADA)(?![A-Za-z])/.test(l));
-    return i < 0 ? null : lines.slice(i).join('\n');
+  const lines = barisDari(text.replace(/(Memberi[ \t]+Tugas)[ \t]+/gi, '$1\n')).filter((l) => !/^:+$/.test(l));
+  const penanda = lines.findLastIndex((l) => /^Memberi\s+Tugas/i.test(l));
+  const deretLabel = new RegExp(`^(?:[\\s:]|${LABEL})+`, 'i');
+  const nilaiDari = (l) => l.replace(deretLabel, '');
+  // "Kepada" berhuruf besar saja: "memberi tugas kepada:" bukan label nama.
+  const cari = (dari) => {
+    for (const re of [/^Nama(?![A-Za-z])/i, /^(?:Kepada|KEPADA)(?![A-Za-z])/]) {
+      const i = lines.findIndex((l, n) => n > dari && re.test(l));
+      if (i >= 0) return i;
+    }
+    return -1;
   };
-  // Penanda ikut membawa "Kepada :" bila sebaris dengan isinya; karena itu juga dicari dari "kepada" itu.
-  const sesudah = penanda && text.slice(penanda.index + penanda[0].length);
-  const isi = (tabel) => {
-    const awal = tabel.match(new RegExp(`^(?:[\\s:-]|${LABEL})*`, 'i'))[0];
-    // Nilai yang sebaris dengan label lain ("Jabatan : Mitra BPS") milik label itu: nama memang kosong.
-    if (new RegExp(`(?:Jabatan|NIP|Pangkat.*|Golongan|Tugas|Untuk|Pelaksanaan)[ \\t:-]*$`, 'i').test(awal)) return null;
-    const nama = tabel.slice(awal.length).split('\n')[0]
-      .replace(new RegExp(`\\s+${LABEL}.*$`, 'i'), '').replace(/\s+[A-Za-z/.]+\s*:.*$/, '').replace(/\s*:.*$/, '').trim();
-    return !nama || /\d/.test(nama) || nama.length > 60 || BUKAN_NAMA.test(nama) ? null : nama;
-  };
-  const tabel = penanda && (cari(barisDari(sesudah)) ?? cari(barisDari(penanda[0].replace(/^Memberi[ \t]+Tugas/i, '') + sesudah)));
-  if (tabel) return isi(tabel);
-  // Kolom label bisa ditulis OCR sebelum "Memberi Tugas" dan nilainya sesudahnya (T-158).
-  const semua = cari(barisDari(text));
-  return semua && ((penanda && isi(barisDari(sesudah).join('\n'))) || isi(semua));
+  let label = cari(penanda);
+  if (label < 0) label = cari(-1);
+  if (label < 0) return null;
+  const sebaris = namaOrang(nilaiDari(lines[label]));
+  if (sebaris) return sebaris;
+
+  const k = lines.findIndex((l) => /^[:\s]*Melakukan\s/.test(l));
+  const nama = k - (lines.some((l) => /^Jabatan(?![A-Za-z])/i.test(l)) ? 2 : 1);
+  if (nama >= 0 && !lines.slice(nama, k).some((l) => deretLabel.test(l) && !/^:/.test(l))) {
+    const n = namaOrang(lines[nama]);
+    if (n) return n;
+  }
+
+  for (const l of lines.slice(label + 1)) {
+    const v = nilaiDari(l);
+    // Nilai yang sebaris dengan label lain ("Jabatan : Mitra BPS"): nama memang kosong.
+    if (/^Melakukan\s/.test(v) || new RegExp(DATE, 'i').test(v) || (v && v !== l && !/^:/.test(l))) return null;
+    const n = namaOrang(/^:/.test(l) ? l : v);
+    if (n) return n;
+  }
+  return null;
 }
 
 // Pembebanan ditulis apa adanya. Bila label terpisah dari nilai: baris sesudah tanggal pelaksanaan
