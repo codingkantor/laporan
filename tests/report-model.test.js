@@ -386,3 +386,61 @@ test('atas nama: admin filter by petugas follows the name on the report', async 
   assert.equal(namaPetugas({ userId: 'u1', atasNamaUid: 'u2' }, 'u2'), true);
   assert.equal(namaPetugas({ userId: 'u1', atasNamaUid: null }, 'u1'), false);
 });
+
+// ── Beberapa tempat tugas dalam satu hari (rencana-perbaikan P41) ─────────────
+const T41 = ['Wamsisi', 'Hote', 'Waelikut', 'Waemasing', 'Leksula'].map((desa) => ({ desaId: desa[0] + desa.length, desa, kecamatan: 'Waesama', jenis: 'desa' }));
+const [WAM, HOT, WAL, WAS, LEK] = T41.map((t) => t.desaId);
+const hari41 = (...ids) => ({ date: '', desaId: ids[0] ?? null, ...(ids.length > 1 ? { desaLain: ids.slice(1) } : {}), rows: [{ kegiatan: '', hasil: '' }] });
+const lap41 = (...hari) => ({ tempatTugas: T41, namaSurvei: '', days: hari.map((h, i) => ({ ...hari41(...h), date: `2026-12-0${i + 1}` })) });
+
+test('P41 dayVars: numbered places, next = first place of the next day, previous = last place of the day before', async () => {
+  const { dayVars } = await import('../js/lib/report-model.js');
+  const r = lap41([WAM, HOT], [WAL, WAS], [LEK]);
+  const v = [0, 1, 2].map((k) => dayVars(r, k));
+  assert.deepEqual([v[0].desa, v[0].desa1, v[0].desa2, v[0].tempat2, v[0].kecamatan2, v[0].desa3], ['Wamsisi', 'Wamsisi', 'Hote', 'Desa Hote', 'Waesama', undefined]);
+  assert.deepEqual(v.map((x) => x.desaBerikut), ['Waelikut', 'Leksula', undefined]);
+  assert.deepEqual(v.map((x) => x.desaSebelumnya), [undefined, 'Hote', 'Waemasing']);
+  const sama = lap41([WAM], [WAM], [HOT]);
+  assert.equal(dayVars(sama, 0).desaBerikut, 'Hote', 'the same place on the next day is skipped, as before');
+});
+
+test('P41 hapusTempatHari: codes keep pointing at the same place; the removed one warns', async () => {
+  const { hapusTempatHari, dayDesaIds, renderDays, validateReport: cek } = await import('../js/lib/report-model.js');
+  const r = lap41([WAM, HOT, WAL]);
+  r.days[0].rows = [{ kegiatan: '{desa} {desa1} {desa2} {desa3}', hasil: 'Desa Hote' }];
+  hapusTempatHari(r, 0, 1);
+  assert.deepEqual(dayDesaIds(r.days[0]), [WAM, WAL]);
+  assert.deepEqual(r.days[0].rows[0], { kegiatan: '{desa} {desa1} {desa3} {desa2}', hasil: 'Desa {desa3}' });
+  assert.equal(renderDays(r)[0].rows[0].kegiatan, 'Wamsisi Wamsisi {desa3} Waelikut');
+  assert.ok(cek(r).some((w) => /\{desa3\}; hari itu hanya ada 2 tempat tugas/.test(w)));
+  hapusTempatHari(r, 0, 0);
+  assert.deepEqual(r.days[0].desaId, WAL);
+  assert.equal(r.days[0].rows[0].kegiatan, '{desa2} {desa2} {desa3} {desa1}');
+});
+
+test('P41 retargetDayDesa changes only the chosen position', async () => {
+  const { retargetDayDesa, dayDesaIds } = await import('../js/lib/report-model.js');
+  const r = lap41([WAM, HOT]);
+  r.days[0].rows = [{ kegiatan: 'Desa Wamsisi, Desa Hote', hasil: '' }];
+  retargetDayDesa(r, 0, LEK, 1);
+  assert.deepEqual(dayDesaIds(r.days[0]), [WAM, LEK]);
+  assert.equal(r.days[0].rows[0].kegiatan, 'Desa Wamsisi, Desa Leksula');
+});
+
+test('P41 fillDayDesa: a removed Tempat Tugas leaves the day\'s other places, without touching the source rows', () => {
+  const days = lap41([WAM, HOT, WAL], [HOT]).days;
+  days[0].rows = [{ kegiatan: '{desa2} {desa3}', hasil: '' }];
+  const out = fillDayDesa(days, T41.filter((t) => t.desaId !== HOT));
+  assert.deepEqual([out[0].desaId, out[0].desaLain], [WAM, [WAL]]);
+  assert.equal(out[0].rows[0].kegiatan, '{desa3} {desa2}');
+  assert.equal(days[0].rows[0].kegiatan, '{desa2} {desa3}');
+  assert.equal(out[1].desaId, WAL, 'an emptied day follows the last place of the day before');
+});
+
+test('P41 copyReport turns every place name of the day back into its numbered code', async () => {
+  const { copyReport } = await import('../js/lib/report-model.js');
+  const r = { ...sourceReport(), ...lap41([WAM, HOT], [WAM]) };
+  r.days[0].rows = [{ kegiatan: 'Dari Desa Wamsisi ke Desa Hote', hasil: '{desa2}' }];
+  const c = copyReport(r, { id: 'n', userId: 'b', userName: 'B', today: '2026-12-20' });
+  assert.deepEqual(c.templateDays[0].rows[0], { kegiatan: 'Dari Desa {desa} ke Desa {desa2}', hasil: '{desa2}' });
+});

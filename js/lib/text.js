@@ -61,29 +61,48 @@ export const KODE = [
   { kode: 'survei', isi: 'Nama Survei beserta tahunnya (seperti judul di kartu laporan)', contoh: 'Survei Kesejahteraan Petani (SKP) Tahun 2026' },
 ];
 const EJAAN = new Map(KODE.map((k) => [k.kode.toLowerCase(), k.kode]));
-const KODE_SRC = `\\{(${KODE.map((k) => k.kode).join('|')})\\}`;
+// {desa1}, {desa2}, …: tempat ke-1, ke-2, … di hari yang sama; {desa} = {desa1}.
+const BERNOMOR = '(?:tempat|desa|kecamatan)[1-9]\\d?';
+const KODE_SRC = `\\{(${KODE.map((k) => k.kode).join('|')}|${BERNOMOR})\\}`;
 export const KODE_RE = new RegExp(KODE_SRC, 'i');
 
 // Kode dalam { } yang tidak akan terisi (biasanya salah ketik): peringatan berisi saran kode terdekat.
-// foto: judul kategori foto, yang hanya mengisi kode bertanda foto.
-export function kodeAsing(text, { foto = false } = {}) {
+// foto: judul kategori foto, yang hanya mengisi kode bertanda foto. jumlah: banyaknya tempat tugas hari itu (bila diketahui).
+export function kodeAsing(text, { foto = false, jumlah } = {}) {
   const boleh = KODE.filter((k) => !foto || k.foto).map((k) => k.kode);
   const out = new Set();
   for (const [, isi] of String(text || '').matchAll(/\{([^{}\n]{1,40})\}/g)) {
     if (boleh.some((b) => b.toLowerCase() === isi.toLowerCase())) continue;
     if (EJAAN.has(isi.toLowerCase())) { out.add(`Kode {${isi}} tidak bisa dipakai di sini.`); continue; }
+    if (new RegExp(`^${BERNOMOR}$`, 'i').test(isi)) {
+      if (foto) out.add(`Kode {${isi}} tidak bisa dipakai di sini.`);
+      else if (jumlah !== undefined && nomorKode(isi) > Math.max(1, jumlah)) out.add(`Kode {${isi}} tidak terisi: hari ini hanya ada ${jumlah} tempat tugas.`);
+      continue;
+    }
     const cari = isi.trim().toLowerCase();
-    const [jarak, saran] = boleh.map((b) => [levenshtein(cari, b.toLowerCase()), b]).sort((x, y) => x[0] - y[0])[0];
+    const nomor = foto ? null : cari.match(/[1-9]\d?$/)?.[0];
+    const calon = nomor ? [...boleh, ...['tempat', 'desa', 'kecamatan'].map((k) => k + nomor)] : boleh;
+    const [jarak, saran] = calon.map((b) => [levenshtein(cari, b.toLowerCase()), b]).sort((x, y) => x[0] - y[0])[0];
     out.add(`Kode {${isi}} tidak dikenal.${jarak <= Math.max(1, Math.floor(saran.length / 3)) ? ` Maksud Anda {${saran}}?` : ''}`);
   }
   return [...out].join(' ');
 }
 
+export const nomorKode = (kode) => Number(kode.match(/\d+$/)?.[0] ?? 1);
+
+// Ganti nomor kode tempat hari itu: fn(nomor) → nomor baru; {desa} tanpa nomor = nomor 1. Nomor yang tetap tidak ditulis ulang.
+export const gantiNomorKode = (text, fn) => (text || '').replace(/\{(tempat|desa|kecamatan)([1-9]\d?)?\}/gi, (m, k, n) => {
+  const lama = Number(n ?? 1), baru = fn(lama, !n);
+  return baru === lama ? m : `{${k.toLowerCase()}${baru}}`;
+});
+// Baris template untuk tempat ke-n: {desa} → {desa2}. Kode yang sudah bernomor dibiarkan.
+export const nomoriKode = (text, n) => gantiNomorKode(text, (lama, polos) => (polos ? n : lama));
+
 // Huruf besar/kecil kode tidak berpengaruh: {desaberikut} dibaca {desaBerikut}.
 export function fillPlaceholders(text, vars) {
   return text
-    .replace(new RegExp(KODE_SRC, 'gi'), (m, key) => `{${EJAAN.get(key.toLowerCase())}}`)
-    .replace(/Desa \{(desa|desaBerikut|desaSebelumnya)\}/g, (m, key) => vars[key.replace('desa', 'tempat')] ?? m)
+    .replace(new RegExp(KODE_SRC, 'gi'), (m, key) => `{${EJAAN.get(key.toLowerCase()) ?? key.toLowerCase()}}`)
+    .replace(/Desa \{(desa(?:\d+|Berikut|Sebelumnya)?)\}/g, (m, key) => vars[key.replace('desa', 'tempat')] ?? m)
     .replace(new RegExp(KODE_SRC, 'g'), (m, key) => vars[key] ?? m);
 }
 

@@ -22,6 +22,7 @@ export function updateKodeWarn(field, opts) {
 export function kodeHint({ foto = false, link = true } = {}) {
   return html`<p class="flex flex-wrap items-center gap-1 font-body text-body-sm text-light-on-surface-variant" data-kode-hint>
     <span>Kode yang bisa dipakai:</span>${KODE.filter((k) => !foto || k.foto).map((k) => chip(k.kode))}
+    ${foto ? '' : html`<span>Beberapa tempat sehari:</span>${chip('desa1')}${chip('desa2')}`}
     ${link ? html`<a href="#/kode" class="ml-1 font-label text-label-md text-light-secondary underline">Panduan kode</a>` : ''}</p>`;
 }
 
@@ -29,6 +30,7 @@ const CONTOH = [
   ['Melakukan pendataan {survei} di {tempat}', 'Melakukan pendataan Survei Kesejahteraan Petani (SKP) Tahun 2026 di Desa Leksula'],
   ['Koordinasi dengan Kepala Desa {desa}', 'Koordinasi dengan Kepala Desa Leksula (untuk dinas: Koordinasi dengan Kepala Dinas …)'],
   ['Perjalanan dari Desa {desaSebelumnya} ke Desa {desa}', 'Perjalanan dari Desa Ewiri ke Desa Leksula'],
+  ['Perjalanan dari Desa {desa1} ke Desa {desa2}', 'Perjalanan dari Desa Leksula ke Desa Waeturen (dua desa di hari yang sama)'],
   ['Berangkat menuju {tempatBerikut}, Kecamatan {kecamatanBerikut}', 'Berangkat menuju Desa Waeturen, Kecamatan Leksula'],
   ['Kembali dari {tempatSebelumnya} ke Namrole', 'Kembali dari Desa Waeturen ke Namrole (hari pulang tanpa tempat tugas)'],
 ];
@@ -46,9 +48,15 @@ export function renderKodeHelp(el) {
       ${KODE.map((k) => html`<div data-kode class="flex flex-col gap-1 py-gutter-sm lg:grid lg:grid-cols-[13rem_1fr_1fr] lg:gap-gutter-md">
         <span>${chip(k.kode)}</span><span class="font-body text-body-md">${k.isi}</span>
         <span class="font-body text-body-sm text-light-on-surface-variant">Contoh: ${k.contoh}</span></div>`)}</div>`)}
+    ${section('Beberapa tempat tugas dalam satu hari', html`<ul class="flex list-disc flex-col gap-gutter-xs pl-5">
+      ${li('Di langkah Kegiatan, tekan "Tambah tempat tugas hari ini" pada kartu hari itu.')}
+      ${li(html`${chip('desa1')} = tempat pertama, ${chip('desa2')} = tempat kedua, dan seterusnya. ${chip('desa')} sama dengan ${chip('desa1')}.`)}
+      ${li(html`Berlaku juga untuk ${chip('tempat2')} dan ${chip('kecamatan2')}.`)}
+      ${li('"Dari Template" menanyakan tempatnya dulu, lalu kode di barisnya otomatis bernomor.')}
+      ${li('Bila satu tempat dihapus, nomor kode tempat lain ikut disesuaikan; kode tempat yang dihapus diberi peringatan.')}</ul>`)}
     ${section('Tempat berikutnya dan sebelumnya', html`<ul class="flex list-disc flex-col gap-gutter-xs pl-5">
-      ${li('Berikutnya: tempat tugas pertama setelah hari itu yang berbeda dari tempat hari itu.')}
-      ${li('Sebelumnya: tempat tugas terakhir sebelum hari itu yang berbeda dari tempat hari itu.')}
+      ${li('Berikutnya: tempat tugas pertama setelah hari itu yang berbeda dari tempat terakhir hari itu.')}
+      ${li('Sebelumnya: tempat tugas terakhir sebelum hari itu yang berbeda dari tempat pertama hari itu.')}
       ${li('Hari tanpa tempat tugas (mis. hari berangkat atau pulang): berikutnya = tempat pertama yang akan dikunjungi, sebelumnya = tempat terakhir yang dikunjungi.')}
       ${li('Hari pertama tidak punya tempat sebelumnya, dan hari terakhir tidak punya tempat berikutnya.')}</ul>`)}
     ${section('Di mana kode bisa dipakai', html`<ul class="flex list-disc flex-col gap-gutter-xs pl-5">

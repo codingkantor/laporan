@@ -179,3 +179,23 @@ test('P40 formatTempatTugas writes the dusun or kantor before its desa', () => {
   assert.equal(formatTempatTugas([hote]), 'Dusun Fatiban, Desa Hote Kecamatan Waesama');
   assert.equal(formatTempatTugas([{ desa: 'Waelikut', kecamatan: 'Waesama' }, hote]), 'Desa Waelikut dan Dusun Fatiban, Desa Hote Kecamatan Waesama');
 });
+
+test('P41 numbered codes: {desa1} is {desa}, {desa2} the second place; "Desa {desa2}" becomes the full name', () => {
+  const vars = { desa: 'Hote', desa1: 'Hote', desa2: 'Dinas Sosial', tempat2: 'Dinas Sosial', tempat1: 'Desa Hote' };
+  assert.equal(fillPlaceholders('Dari Desa {desa1} ke Desa {DESA2}, {tempat1}', vars), 'Dari Desa Hote ke Dinas Sosial, Desa Hote');
+  assert.equal(fillPlaceholders('{desa3}', vars), '{desa3}');
+});
+
+test('P41 kodeAsing: numbered codes', () => {
+  assert.equal(kodeAsing('{desa1} {Tempat2} {kecamatan3}'), '', 'template: number of places not known');
+  assert.equal(kodeAsing('{desa} {desa2}', { jumlah: 2 }), '');
+  assert.equal(kodeAsing('{desa3}', { jumlah: 2 }), 'Kode {desa3} tidak terisi: hari ini hanya ada 2 tempat tugas.');
+  assert.equal(kodeAsing('{desa 2}'), 'Kode {desa 2} tidak dikenal. Maksud Anda {desa2}?');
+  assert.equal(kodeAsing('{desa0}'), 'Kode {desa0} tidak dikenal. Maksud Anda {desa}?');
+  assert.equal(kodeAsing('{desa2}', { foto: true }), 'Kode {desa2} tidak bisa dipakai di sini.');
+});
+
+test('P41 nomoriKode numbers the codes of the chosen place only', async () => {
+  const { nomoriKode } = await import('../js/lib/text.js');
+  assert.equal(nomoriKode('Dari Desa {desa} ({Kecamatan}) ke {desaBerikut} {desa3}', 2), 'Dari Desa {desa2} ({kecamatan2}) ke {desaBerikut} {desa3}');
+});

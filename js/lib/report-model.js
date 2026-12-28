@@ -1,6 +1,6 @@
 // Bentuk data laporan (blueprint §6) dan aturan yang mengubahnya.
 import { daysInRange, formatHariTanggal, jenisFromRange } from './dates.js';
-import { fillPlaceholders, extractNamaSurvei, namaTempat, judulLaporan, KODE_RE } from './text.js';
+import { fillPlaceholders, extractNamaSurvei, namaTempat, judulLaporan, KODE_RE, nomorKode, gantiNomorKode } from './text.js';
 
 // userName = nama di laporan (PDF, nama file, folder Drive); bawaannya nama pembuat.
 // atasNamaUid = uid petugas di laporan (null: nama diketik, tidak terdaftar); pembuatNama = nama pembuat.
@@ -46,7 +46,7 @@ export function syncDays(days, start, end, defaultDesaId, templateDays) {
   for (const [k, date] of wanted.entries()) {
     const day = byDate.get(date) ?? { date, desaId: prevDesa, rows: structuredClone(templateDays?.[k]?.rows || []) };
     out.push(day);
-    prevDesa = day.desaId ?? prevDesa;
+    prevDesa = dayDesaIds(day).at(-1) ?? prevDesa;
   }
   const droppedWithData = (days || []).filter((d) => !keep.has(d.date) && d.rows?.length).map((d) => d.date);
   return { days: out, droppedWithData };
@@ -89,10 +89,12 @@ export function validateReport(r) {
     if (!d.rows?.length) w.push(`Hari ${formatHariTanggal(d.date)} belum berisi kegiatan`);
   }
   renderDays(r).forEach((d) => {
+    const jumlah = dayDesaIds(d).length;
     const kode = d.rows.map((x) => `${x.kegiatan} ${x.hasil}`).join(' ').match(KODE_RE);
     const saran = kode?.[1] === 'survei' ? 'isi Nama Survei di langkah Identitas'
       : kode?.[1].endsWith('Berikut') ? 'pilih Tempat tugas hari berikutnya'
-        : kode?.[1].endsWith('Sebelumnya') ? 'pilih Tempat tugas hari sebelumnya' : 'pilih Tempat tugas hari ini';
+        : kode?.[1].endsWith('Sebelumnya') ? 'pilih Tempat tugas hari sebelumnya'
+          : kode && jumlah && nomorKode(kode[1]) > jumlah ? `hari itu hanya ada ${jumlah} tempat tugas` : 'pilih Tempat tugas hari ini';
     if (kode) w.push(`Hari ${formatHariTanggal(d.date)} masih berisi kode ${kode[0]}; ${saran}`);
   });
   return w;
@@ -125,28 +127,44 @@ export function applySuratTugas(report, parsed, matchedDesa, { onlyEmpty = false
   return patch;
 }
 
-// Desa tiap hari harus salah satu Tempat Tugas; yang kosong/terhapus mengikuti hari sebelumnya.
-// Desa tujuan perjalanan: hari berikutnya pertama yang desanya lain dari hari i (untuk {desaBerikut}).
+// Tempat tugas satu hari menurut urutan: desaId = tempat pertama, desaLain = tempat ke-2 dan seterusnya (bila ada).
+export const dayDesaIds = (day) => [day?.desaId, ...(day?.desaLain || [])].filter(Boolean);
+const setDayDesaIds = (day, ids) => {
+  day.desaId = ids[0] || null;
+  if (ids.length > 1) day.desaLain = ids.slice(1); else delete day.desaLain;
+};
+
+// Tujuan berikutnya: tempat pertama sesudah hari i yang lain dari tempat terakhir hari i (untuk {desaBerikut}).
 export function nextDesa(report, i) {
-  const here = report.days[i]?.desaId;
-  const d = report.days.slice(i + 1).find((x) => x.desaId && x.desaId !== here);
-  return (d && report.tempatTugas.find((t) => t.desaId === d.desaId)) || null;
+  const here = dayDesaIds(report.days[i]).at(-1);
+  const id = report.days.slice(i + 1).flatMap(dayDesaIds).find((x) => x !== here);
+  return (id && report.tempatTugas.find((t) => t.desaId === id)) || null;
 }
 
-// Tempat tugas terakhir sebelum hari i yang berbeda dari tempat hari i (hari tanpa tempat: tempat terakhir dikunjungi).
+// Tempat tugas terakhir sebelum hari i yang berbeda dari tempat pertama hari i (hari tanpa tempat: tempat terakhir dikunjungi).
 export function prevDesa(report, i) {
-  const here = report.days[i]?.desaId;
-  const d = report.days.slice(0, i).findLast((x) => x.desaId && x.desaId !== here);
-  return (d && report.tempatTugas.find((t) => t.desaId === d.desaId)) || null;
+  const here = dayDesaIds(report.days[i])[0];
+  const id = report.days.slice(0, i).flatMap(dayDesaIds).findLast((x) => x !== here);
+  return (id && report.tempatTugas.find((t) => t.desaId === id)) || null;
 }
 
+// Tempat ke-pos dari n dihapus: kode sesudahnya turun satu nomor; kode tempat yang dihapus menjadi nomor n,
+// yang tidak terisi lagi sehingga muncul peringatan (bukan diam-diam menunjuk desa lain).
+const geserKode = (rows, pos, n) => mapRows(rows, (t) => gantiNomorKode(t, (k) => (k === pos + 1 ? n : k > pos + 1 && k <= n ? k - 1 : k)));
+
+// Tempat tiap hari harus salah satu Tempat Tugas; hari yang kosong/terhapus mengikuti tempat terakhir hari sebelumnya.
 export function fillDayDesa(days, tempatTugas) {
   const ids = new Set(tempatTugas.map((t) => t.desaId));
   let prev = tempatTugas[0]?.desaId ?? null;
   return days.map((d) => {
-    const desaId = ids.has(d.desaId) ? d.desaId : prev;
-    prev = desaId;
-    return desaId === d.desaId ? d : { ...d, desaId };
+    const lama = dayDesaIds(d), sisa = lama.filter((id) => ids.has(id));
+    const baru = sisa.length || !prev ? sisa : [prev];
+    prev = baru.at(-1) ?? prev;
+    if (d.desaId !== undefined && baru.join() === lama.join()) return d;
+    const day = { ...d, rows: structuredClone(d.rows || []) };
+    if (sisa.length) for (let k = lama.length - 1, n = lama.length; k >= 0; k--) if (!ids.has(lama[k])) geserKode(day.rows, k, n--);
+    setDayDesaIds(day, baru);
+    return day;
   });
 }
 
@@ -156,16 +174,18 @@ const canon = (v) => Array.isArray(v) ? v.map(canon)
 export const sameContent = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 
 const tempatOf = (r, desaId) => r.tempatTugas.find((t) => t.desaId === desaId);
+const tempatHari = (r, day) => dayDesaIds(day).map((id) => tempatOf(r, id)).filter(Boolean);
 const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Ganti nama tempat lama (mis. "Desa Waelo" atau "Dinas Pertanian …") di teks; to = tempat baru atau placeholder.
 const swapTempat = (text, from, to) => (text || '').replace(new RegExp(`${escRe(namaTempat(from))}(?![\\p{L}\\d])`, 'giu'), () => (typeof to === 'string' ? to : namaTempat(to)));
 
 // Nilai placeholder untuk satu tempat (dan tempat hari berikutnya).
-export const tempatVars = (own, next, survei, prev) => ({
+export const tempatVars = (own, next, survei, prev, semua = own ? [own] : []) => ({
   desa: own?.desa, kecamatan: own?.kecamatan, tempat: own ? namaTempat(own) : undefined,
   desaBerikut: next?.desa, kecamatanBerikut: next?.kecamatan, tempatBerikut: next ? namaTempat(next) : undefined,
   desaSebelumnya: prev?.desa, kecamatanSebelumnya: prev?.kecamatan, tempatSebelumnya: prev ? namaTempat(prev) : undefined,
   survei: survei || undefined,
+  ...Object.fromEntries(semua.flatMap((t, k) => [[`desa${k + 1}`, t.desa], [`kecamatan${k + 1}`, t.kecamatan], [`tempat${k + 1}`, namaTempat(t)]])),
 });
 const mapRows = (rows, fn) => rows.forEach((row) => { row.kegiatan = fn(row.kegiatan); row.hasil = fn(row.hasil); });
 
@@ -178,10 +198,10 @@ export function copyReport(src, { id, userId, userName, today }) {
   if (!src.days?.length) r.templateDays = structuredClone(src.templateDays || []);
   else r.templateDays = src.days.map((day, k) => {
     const rows = structuredClone(day.rows || []);
-    const own = tempatOf(src, day.desaId), next = nextDesa(src, k), prev = prevDesa(src, k);
-    if (next) mapRows(rows, (t) => swapTempat(t, next, 'Desa {desaBerikut}'));
-    if (prev) mapRows(rows, (t) => swapTempat(t, prev, 'Desa {desaSebelumnya}'));
-    if (own) mapRows(rows, (t) => swapTempat(t, own, 'Desa {desa}'));
+    const own = tempatHari(src, day), next = nextDesa(src, k), prev = prevDesa(src, k);
+    if (next && !own.includes(next)) mapRows(rows, (t) => swapTempat(t, next, 'Desa {desaBerikut}'));
+    if (prev && !own.includes(prev)) mapRows(rows, (t) => swapTempat(t, prev, 'Desa {desaSebelumnya}'));
+    own.forEach((o, n) => mapRows(rows, (t) => swapTempat(t, o, `Desa {desa${n ? n + 1 : ''}}`)));
     return { rows };
   });
   r.fotoSections = (src.fotoSections || []).filter((s) => s.custom)
@@ -191,7 +211,10 @@ export function copyReport(src, { id, userId, userName, today }) {
 
 // Nilai kode ({tempat}, {desa}, {tempatBerikut}, …) untuk hari k, dari tempat tugas hari itu.
 // {survei} = judul di kartu laporan (Nama Survei + "Tahun YYYY").
-export const dayVars = (r, k) => tempatVars(tempatOf(r, r.days[k].desaId), nextDesa(r, k), r.namaSurvei ? judulLaporan(r) : '', prevDesa(r, k));
+export const dayVars = (r, k) => {
+  const semua = tempatHari(r, r.days[k]);
+  return tempatVars(semua[0], nextDesa(r, k), r.namaSurvei ? judulLaporan(r) : '', prevDesa(r, k), semua);
+};
 
 // Hari dengan kode di Kegiatan/Hasil sudah diisi, untuk pratinjau dan PDF. Teks tersimpan tetap berisi kode,
 // jadi nama selalu mengikuti tempat tugas hari itu walau tempatnya diganti kemudian.
@@ -202,8 +225,10 @@ export const renderDays = (r) => (r.days || []).map((day, k) => {
 
 // Desa hari i diganti: "Desa <lama>" di baris hari itu, dan di baris perjalanan hari sebelumnya yang menuju
 // desa lama, ikut diganti ke desa baru (atau kembali ke placeholder bila desa dikosongkan).
-export function retargetDayDesa(r, i, newDesaId) {
-  const old = tempatOf(r, r.days[i].desaId), neu = tempatOf(r, newDesaId);
+// pos: urutan tempat di hari itu (0 = pertama); pos = jumlah tempat → menambah tempat.
+export function retargetDayDesa(r, i, newDesaId, pos = 0) {
+  const ids = dayDesaIds(r.days[i]);
+  const old = tempatOf(r, ids[pos]), neu = tempatOf(r, newDesaId);
   if (old) {
     for (let k = 0; k < i; k++) {
       if (nextDesa(r, k)?.desaId === old.desaId) mapRows(r.days[k].rows, (t) => swapTempat(t, old, neu || 'Desa {desaBerikut}'));
@@ -211,9 +236,17 @@ export function retargetDayDesa(r, i, newDesaId) {
     for (let k = i + 1; k < r.days.length; k++) {
       if (prevDesa(r, k)?.desaId === old.desaId) mapRows(r.days[k].rows, (t) => swapTempat(t, old, neu || 'Desa {desaSebelumnya}'));
     }
-    mapRows(r.days[i].rows, (t) => swapTempat(t, old, neu || 'Desa {desa}'));
+    mapRows(r.days[i].rows, (t) => swapTempat(t, old, neu || `Desa {desa${pos ? pos + 1 : ''}}`));
   }
-  r.days[i].desaId = newDesaId || null;
+  if (newDesaId) ids[pos] = newDesaId; else ids.splice(pos, 1);
+  setDayDesaIds(r.days[i], ids);
+}
+
+// Hapus tempat ke-pos dari hari yang punya beberapa tempat; nomor kode di barisnya disesuaikan.
+export function hapusTempatHari(r, i, pos) {
+  const n = dayDesaIds(r.days[i]).length;
+  retargetDayDesa(r, i, null, pos);
+  geserKode(r.days[i].rows, pos, n);
 }
 
 // Urutan kartu laporan: dibuat paling baru di atas. createdAt null = belum tersinkron (baru dibuat) → paling atas.
