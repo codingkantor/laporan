@@ -40,6 +40,19 @@ test('extractNamaSurvei: starts at Survei/Sensus/Updating Direktori/Pencacahan, 
   assert.equal(extractNamaSurvei('Melakukan kunjungan dalam rangka Koordinasi Statistik Sektoral Tahun 2026'), 'Koordinasi Statistik Sektoral Tahun 2026');
 });
 
+test('extractNamaSurvei: starts at known BPS survey names/acronyms (incl. Nerwilis), drops opening verbs, tidies capitals', () => {
+  assert.equal(extractNamaSurvei('mengikuti kegiatan SUSENAS maret tahun 2026'), 'SUSENAS Maret Tahun 2026');
+  assert.equal(extractNamaSurvei('Melaksanakan kegiatan sakernas agustus tahun 2026'), 'Sakernas Agustus Tahun 2026');
+  assert.equal(extractNamaSurvei('mengikuti pelatihan petugas SKTNP triwulan IV tahun 2026'), 'SKTNP Triwulan IV Tahun 2026');
+  assert.equal(extractNamaSurvei('Melakukan pengecekan dokumen SKLNPT tahun 2026'), 'SKLNPT Tahun 2026');
+  assert.equal(extractNamaSurvei('melaksanakan kegiatan Regsosek di desa leksula tahun 2026'), 'Regsosek di Desa Leksula Tahun 2026');
+  assert.equal(extractNamaSurvei('Pemeriksaan dokumen ST2023 tahun 2023'), 'ST2023 Tahun 2023');
+  assert.equal(extractNamaSurvei('Melakukan Pengawasan Updating LNPRT tahun 2026'), 'Updating LNPRT Tahun 2026');
+  assert.equal(extractNamaSurvei('mengikuti kegiatan rapat koordinasi tahun 2026'), 'Rapat Koordinasi Tahun 2026');
+  // Bukan nama survei: kata yang kebetulan memuat singkatan tidak dipotong.
+  assert.equal(extractNamaSurvei('Melakukan konsultasi statistik tahun 2026'), 'Konsultasi Statistik Tahun 2026');
+});
+
 test('chainJam: next start empty is filled silently', async () => {
   const { chainJam } = await import('../js/lib/text.js');
   const rows = [{ jamMulai: '08:00', jamSelesai: '09:28' }, { jamMulai: '', jamSelesai: '' }];

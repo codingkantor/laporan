@@ -121,18 +121,35 @@ export function shiftJam(rows, fromIndex, menit) {
   return { rows: out, clamped };
 }
 
-// Nama survei dari kalimat kegiatan, "Tahun YYYY" tetap ikut: mulai di kata Survei/Sensus/
-// Updating Direktori/Pencacahan yang paling awal, atau setelah Pendataan/Pengawasan/dalam rangka terakhir.
-const AWAL_SURVEI = /\b(?:Survei|Sensus|Updating\s+Direktori|Pencacahan)\b/i;
+// Nama dan singkatan kegiatan lapangan BPS (Kalender Kerja BPS, survei fungsi Nerwilis).
+// Tambahkan di sini bila ada survei baru yang tidak diawali kata Survei/Sensus.
+const SURVEI_BPS = [
+  'Susenas', 'Sakernas', 'Podes', 'Supas', 'Sutas', 'Regsosek', 'Seruti', 'SPAK', 'SKKRT', 'SPKRT',
+  'KSA', 'Ubinan', 'SOUT', 'SKP', 'VKOMSTRAT', 'IBS', 'IMK',
+  'SHK', 'SBH', 'HKD', 'HPB', 'HPP', 'VHTL', 'VHTS', 'SHBJ', 'SSB', 'SKD',
+  'SKTNP', 'SKLNP', 'SKLNPT', 'SKLNPRT', 'SKSPPI', 'SMAK', 'SKTIR', 'PMTB', 'LNPRT',
+];
+// Kata utuh (singkatan boleh diikuti angka, mis. VKOMSTRAT2026), atau sensus bertahun: ST2023, SP2020, SE2026.
+const AWAL_SURVEI = new RegExp(`\\b(?:Survei|Sensus|Updating|Pencacahan|${SURVEI_BPS.join('|')}|S[EPT]\\d{4})(?![a-z])`, 'i');
+const KATA_KECIL = new Set(['di', 'ke', 'dari', 'dan', 'yang', 'untuk', 'pada', 'dalam', 'atau', 'serta']);
+
+// Huruf awal kata yang ditulis kecil dibesarkan; singkatan dan kata berhuruf besar dibiarkan; kata sambung tetap kecil.
+const rapikanJudul = (t) => t.split(/\s+/).filter(Boolean).map((w, i) => {
+  if (i && KATA_KECIL.has(w.toLowerCase())) return w.toLowerCase();
+  return /^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w;
+}).join(' ');
+
+// Nama survei dari kalimat kegiatan, "Tahun YYYY" tetap ikut: mulai di nama survei/sensus BPS yang paling awal
+// (Survei, Sensus, Updating, Pencacahan, atau SURVEI_BPS), atau setelah Pendataan/Pengawasan/dalam rangka terakhir.
 export function extractNamaSurvei(kegiatan) {
-  let t = (kegiatan || '').replace(/^\s*melakukan\s+/i, '').trim();
+  let t = (kegiatan || '').replace(/^\s*(?:melakukan|melaksanakan|mengikuti)\s+(?:kegiatan\s+)?/i, '').trim();
   const k = t.search(AWAL_SURVEI);
   if (k >= 0) t = t.slice(k);
   else {
     const m = [...t.matchAll(/\b(?:pendataan|pengawasan|dalam\s+rangka)\s+/gi)].pop();
     if (m) t = t.slice(m.index + m[0].length);
   }
-  return t.trim();
+  return rapikanJudul(t);
 }
 
 // Judul laporan di kartu dan daftar: nama survei + "Tahun YYYY" (dari kegiatan, atau tahun tanggal tugas).
