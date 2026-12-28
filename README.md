@@ -141,6 +141,8 @@ editor Apps Script lalu **Deploy → Manage deployments → Edit → Version: Ne
 - Foto surat tugas dan foto kegiatan bisa diambil dari kamera, galeri, tombol **Tempel** (papan klip),
   Ctrl+V di komputer selama menu foto terbuka, atau link Google Drive / Google Photos. Link diambil lewat
   Apps Script tanpa akses akun kantor, jadi file harus dibagikan ke "Siapa saja yang memiliki link".
+  Link folder Drive menampilkan foto di folder itu untuk dipilih (subfolder tidak dibaca).
+  Link dari "Salin alamat gambar" di Drive juga diterima.
   WhatsApp tidak punya link foto: simpan fotonya ke galeri, atau salin lalu tempel.
 - Pasang ke layar utama HP: menu Chrome → **Tambahkan ke layar utama**.
 - Mengedit laporan yang sudah *Selesai* mengembalikannya ke *Draft*; buat PDF lagi untuk menimpa PDF di Drive.

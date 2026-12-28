@@ -104,7 +104,8 @@ export function bind(root, ctx) {
 
   on(root, 'click', '[data-add-photo]', async (e, t) => {
     const { si, gi } = at(t);
-    const files = await pickPhotos({ title: ctx.report.fotoSections[si].groups[gi].judul || 'Tambah Foto', multiple: true });
+    const files = await pickPhotos({ title: ctx.report.fotoSections[si].groups[gi].judul || 'Tambah Foto', multiple: true,
+      max: MAX_PER_GROUP - photosOf(ctx.report, si, gi).length });
     const room = MAX_PER_GROUP - photosOf(ctx.report, si, gi).length;
     if (files.length > room) toast(`Maksimal ${MAX_PER_GROUP} foto per grup; ${files.length - room} foto tidak ditambahkan.`, 'error');
     // Tiap foto masuk laporan begitu selesai dikompres: tampil langsung, dan tidak tertinggal bila petugas pindah halaman.

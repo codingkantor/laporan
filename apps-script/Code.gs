@@ -276,12 +276,37 @@ function publicFetch(url) {
 
 function driveLinkUrl(url) {
   var m = url.match(/^https:\/\/(?:drive|docs)\.google\.com\/(?:file\/d\/([\w-]{20,})|(?:open|uc)\?(?:[^#]*&)?id=([\w-]{20,}))/);
+  // "Salin alamat gambar" dari Drive: lh3.google.com/u/0/d/ID=w1920 perlu login, tetapi ID-nya bisa diunduh.
+  if (!m) m = url.match(/^https:\/\/lh\d\.google(?:usercontent)?\.com\/(?:u\/\d+\/)?d\/([\w-]{20,})/);
   if (!m) return null;
   var key = url.match(/[?&]resourcekey=([\w-]+)/);
   return 'https://drive.google.com/uc?export=download&id=' + (m[1] || m[2]) + (key ? '&resourcekey=' + key[1] : '');
 }
 
+function unescapeHtml(s) {
+  return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
+}
+
+// Isi folder publik dibaca dari halaman sematan Drive, juga tanpa token akun kantor. Hanya foto; subfolder dilewati.
+// shortcut: bergantung pada bentuk halaman Google; bila berubah, ganti ke Drive API dengan API key.
+function folderPhotos(url) {
+  var m = url.match(/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/|mobile\/)*folders\/([\w-]{20,})/);
+  if (!m) fail('BAD_REQUEST', 'Link folder harus dari Google Drive');
+  var key = url.match(/[?&]resourcekey=([\w-]+)/);
+  var page = publicFetch('https://drive.google.com/embeddedfolderview?id=' + m[1] + (key ? '&resourcekey=' + key[1] : ''));
+  var photos = page.getResponseCode() !== 200 ? [] : page.getContentText().split('class="flip-entry"').slice(1).map(function (s) {
+    var href = s.match(/href="(https:\/\/drive\.google\.com\/file\/d\/[^"]+)"/);
+    var thumb = s.match(/src="(https:\/\/lh\d\.googleusercontent\.com\/[^"]+)"/);
+    var name = s.match(/class="flip-entry-title">([^<]*)</);
+    if (!href || !/\/type\/image\//.test(s)) return null;
+    return { name: name ? unescapeHtml(name[1]) : 'Foto', thumb: thumb ? unescapeHtml(thumb[1]) : '', url: unescapeHtml(href[1]) };
+  }).filter(Boolean);
+  if (!photos.length) fail('LINK_DENIED', 'Folder itu tidak berisi foto atau belum dibagikan. Buka berbagi folder itu, ubah akses menjadi "Siapa saja yang memiliki link", lalu coba lagi.');
+  return photos;
+}
+
 function photosImageUrl(url) {
+  if (/^https:\/\/lh\d\.googleusercontent\.com\//.test(url)) return url; // alamat gambar langsung
   if (!/^https:\/\/(?:photos\.app\.goo\.gl|photos\.google\.com)\//.test(url)) return null;
   var page = publicFetch(url);
   var m = page.getResponseCode() === 200 &&
@@ -373,6 +398,10 @@ var ACTIONS = {
       trashed++;
     });
     return { trashed: trashed };
+  },
+
+  listFolder: function (b) {
+    return { photos: folderPhotos(String(b.url || '').trim()) };
   },
 
   fetchImage: function (b) {

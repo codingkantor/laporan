@@ -156,10 +156,13 @@ test('sumber foto: Ctrl+V di Foto Surat Tugas, link Google Drive dan tombol Temp
   const { page: p3, ctx } = await newPage(env.browser);
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:5050' });
   const calls = [];
+  let putus = 0;
   await fakeGateway(p3, (b) => {
     calls.push(b.action === 'fetchImage' ? `fetchImage ${b.url}` : b.action);
     if (b.action === 'ocr') return { text: SURAT };
+    if (b.action === 'fetchImage' && b.url.endsWith('/foto4') && !putus++) return { ok: false, code: 'INTERNAL', message: 'putus' };
     if (b.action === 'fetchImage') return { base64: PNG_B64, mimeType: 'image/png' };
+    if (b.action === 'listFolder') return { photos: Array.from({ length: 12 }, (_, i) => ({ name: `Foto ${i + 1}.jpg`, thumb: `data:image/png;base64,${PNG_B64}`, url: `https://drive.google.com/file/d/foto${i + 1}` })) };
     return { driveFileId: `d${calls.length}` };
   });
   await p3.getByText('Masuk Petugas Lapangan').waitFor();
@@ -203,6 +206,26 @@ test('sumber foto: Ctrl+V di Foto Surat Tugas, link Google Drive dan tombol Temp
   await pasteImage(p3);
   await p3.waitForTimeout(300);
   assert.equal(await p3.locator('[data-photo]').count(), 2);
+
+  // Link folder: pilih dulu, dibatasi sisa tempat di grup (10 - 2), dan yang sudah terunduh tidak diulang saat gagal.
+  await p3.locator('[data-add-photo]').first().click();
+  await picker.locator('[data-pick-url]').fill('https://drive.google.com/drive/folders/1WxYzAbCdEfGhIjKlMnOpQrStUvWx_-01');
+  await picker.getByRole('button', { name: 'Ambil', exact: true }).click();
+  const take = picker.getByRole('button', { name: 'Ambil foto terpilih' });
+  await take.waitFor();
+  assert.equal(await take.isDisabled(), true);
+  for (let i = 1; i <= 8; i++) await picker.getByAltText(`Foto ${i}.jpg`).click();
+  await picker.getByAltText('Foto 9.jpg').click();
+  await picker.getByText('Maksimal 8 foto lagi di grup ini.').waitFor();
+  assert.equal(await picker.locator('[data-pick-folder] input:checked').count(), 8);
+  for (let i = 5; i <= 8; i++) await picker.getByAltText(`Foto ${i}.jpg`).click();
+  await p3.screenshot({ path: 'tests/out/p43.png' });
+  await take.click();
+  await picker.locator('[data-pick-note].text-light-error').waitFor();
+  await take.click();
+  await p3.locator('[data-photo]').nth(5).waitFor();
+  assert.equal(await p3.locator('[data-photo]').count(), 6);
+  assert.deepEqual(calls.filter((c) => /foto\d+$/.test(c)).map((c) => c.match(/foto\d+$/)[0]), ['foto1', 'foto2', 'foto3', 'foto4', 'foto4']);
   await ctx.close();
 });
 

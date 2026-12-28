@@ -341,6 +341,53 @@ test('fetchImage: pending user is rejected; file over 15 MB is refused', () => {
   assert.match(call({ action: 'fetchImage', idToken: 't1', url }).message, /terlalu besar/);
 });
 
+test('fetchImage: "copy image address" links (lh3) work, without office-account access', () => {
+  const direct = 'https://lh3.googleusercontent.com/pw/AP1GczXyZ=w1920-h1119';
+  const web = { [DRIVE_DL]: { type: 'image/jpeg', body: 'jpegbytes' }, [direct]: { type: 'image/jpeg', body: 'fotobytes' } };
+  const { call } = makeEnv({ ...base, web });
+  const body = (url) => Buffer.from(call({ action: 'fetchImage', idToken: 't1', url }).base64 || '', 'base64').toString();
+  assert.equal(body(`https://lh3.google.com/u/0/d/${DRIVE_ID}=w1920-h1119-iv1?auditContext=forDisplay`), 'jpegbytes');
+  assert.equal(body(`https://lh3.googleusercontent.com/d/${DRIVE_ID}=w1000`), 'jpegbytes');
+  assert.equal(body(direct), 'fotobytes');
+  assert.equal(call({ action: 'fetchImage', idToken: 't1', url: 'https://lh3.googleusercontent.com.evil.test/pw/x' }).code, 'BAD_REQUEST');
+});
+
+// ── listFolder: daftar foto di folder Drive publik ───────────────────────
+const FOLDER = '1WxYzAbCdEfGhIjKlMnOpQrStUvWx_-01';
+const FOLDER_PAGE = `https://drive.google.com/embeddedfolderview?id=${FOLDER}`;
+const THUMB = 'https://lh3.googleusercontent.com/drive-storage/Abc=s190';
+const entry = (id, type, name, key = '') => `<div class="flip-entry" id="entry-${id}" tabindex="0" role="link"><div class="flip-entry-info"><a href="https://drive.google.com/file/d/${id}/view?usp=drive_web${key}" target="_blank"><div class="flip-entry-thumb"><img src="${THUMB}" alt=""/></div><div class="flip-entry-list-icon"><img src="https://drive-thirdparty.googleusercontent.com/16/type/${type}" alt=""/></div><div class="flip-entry-title">${name}</div></a></div></div>`;
+const ID = (n) => `1Foto${n}`.padEnd(33, 'x');
+
+test('listFolder: only photos are listed, and each url works with fetchImage', () => {
+  const web = {
+    [FOLDER_PAGE]: { type: 'text/html', body: `<html>${entry(ID(1), 'image/jpeg', 'Sawah &amp; Kebun.jpg')}${entry(ID(2), 'application/pdf', 'Surat.pdf')}${entry(ID(3), 'image/png', 'b.png', '&amp;resourcekey=0-kunci')}</html>` },
+    [`https://drive.google.com/uc?export=download&id=${ID(3)}&resourcekey=0-kunci`]: { type: 'image/png', body: 'png' },
+  };
+  const { call } = makeEnv({ ...base, web });
+  for (const path of ['drive/folders/', 'drive/u/0/folders/', 'drive/mobile/folders/']) {
+    const out = call({ action: 'listFolder', idToken: 't1', url: `https://drive.google.com/${path}${FOLDER}?usp=sharing` });
+    assert.equal(out.ok, true, path);
+    assert.deepEqual(JSON.parse(JSON.stringify(out.photos)), [
+      { name: 'Sawah & Kebun.jpg', thumb: THUMB, url: `https://drive.google.com/file/d/${ID(1)}/view?usp=drive_web` },
+      { name: 'b.png', thumb: THUMB, url: `https://drive.google.com/file/d/${ID(3)}/view?usp=drive_web&resourcekey=0-kunci` },
+    ]);
+    assert.equal(call({ action: 'fetchImage', idToken: 't1', url: out.photos[1].url }).ok, true);
+  }
+});
+
+test('listFolder: private or photo-less folder, foreign link and pending user are refused', () => {
+  const url = `https://drive.google.com/drive/folders/${FOLDER}`;
+  for (const page of [{ code: 404, type: 'text/html', body: '' }, { type: 'text/html', body: '<html>Sign in</html>' }]) {
+    const out = makeEnv({ ...base, web: { [FOLDER_PAGE]: page } }).call({ action: 'listFolder', idToken: 't1', url });
+    assert.equal(out.code, 'LINK_DENIED');
+    assert.match(out.message, /Siapa saja yang memiliki link/);
+  }
+  const { call } = makeEnv(base);
+  assert.equal(call({ action: 'listFolder', idToken: 't1', url: `https://drive.google.com.evil.test/drive/folders/${FOLDER}` }).code, 'BAD_REQUEST');
+  assert.equal(call({ action: 'listFolder', idToken: 't2', url }).code, 'NOT_APPROVED');
+});
+
 // ── Notifikasi push admin: petugas baru menunggu persetujuan ───────────
 const TOK = (n) => `tok-${n}-${'x'.repeat(30)}`;
 
