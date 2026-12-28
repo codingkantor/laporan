@@ -15,15 +15,20 @@ function first(re, t, group = 1) {
   return m ? m[group].trim() : null;
 }
 
-// Surat bertabel tanpa garis: OCR bisa memisah label, titik dua, dan nilai per kolom atau per sel.
-// Nilai Nama = baris pertama sesudah baris "Nama" yang bukan label lain dan bukan titik dua saja.
+// Surat bertabel tanpa garis: OCR bisa memisah label, titik dua, dan nilai per kolom atau per sel,
+// mis. "Nama :" / "Jabatan :" / ... lalu semua nilai. Label tidak pernah dipakai sebagai nama.
 const LABEL_BARIS = /^(?:Nama|Jabatan|NIP|Pangkat(?:\s*\/\s*Gol(?:ongan)?)?|Golongan|Tujuan\/Tugas|Untuk|Waktu\s+Pelaksanaan|Pembebanan)\s*:?$/i;
+const bukanLabel = (v) => (v && !LABEL_BARIS.test(v) ? v : null);
+
+// Nilai Nama = isi sesudah "Nama :" di baris itu, atau baris pertama sesudahnya yang bukan label dan bukan titik dua saja.
 function namaTabel(text) {
   const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const i = lines.findIndex((l) => /^Nama\s*:?$/i.test(l));
+  const i = lines.findIndex((l) => /^Nama\b\s*:?/i.test(l));
   if (i < 0) return null;
+  const own = bukanLabel(lines[i].replace(/^Nama\s*:?\s*/i, '').trim());
+  if (own) return own;
   const v = lines.slice(i + 1).find((l) => !LABEL_BARIS.test(l) && !/^:+$/.test(l));
-  return v ? v.replace(/^:\s*/, '').trim() || null : null;
+  return v ? bukanLabel(v.replace(/^:\s*/, '').trim()) : null;
 }
 
 export function parseSuratTugas(text) {
@@ -60,10 +65,10 @@ export function parseSuratTugas(text) {
   // Nama berhenti sebelum label berikutnya ("Jabatan :", "Untuk :", "Tujuan/Tugas :", "NIP :").
   // "Kepada :" berhuruf besar saja: "Memberi tugas kepada:" bukan label nama.
   const NEXT = String.raw`(?=\s+[A-Za-z/.]+\s*:|\s*:|$)`;
-  let nama = first(new RegExp(String.raw`\bNama\s*:\s*(.+?)` + NEXT, 'i'), t)
-    ?? first(new RegExp(String.raw`\bKepada\s*:\s*(.+?)` + NEXT), t)
+  let nama = bukanLabel(first(new RegExp(String.raw`\bNama\s*:\s*(.+?)` + NEXT, 'i'), t))
+    ?? bukanLabel(first(new RegExp(String.raw`\bKepada\s*:\s*(.+?)` + NEXT), t))
     ?? namaTabel(text)
-    ?? first(/\bPembebanan\s*:\s*([^:]+?)\s*:/i, t);
+    ?? bukanLabel(first(/\bPembebanan\s*:\s*([^:]+?)\s*:/i, t));
   if (!nama || /\d/.test(nama) || nama.length > 60) nama = null;
 
   return { nomor, nama, kegiatan, tempatText, tanggalMulai, tanggalSelesai, pembebanan };

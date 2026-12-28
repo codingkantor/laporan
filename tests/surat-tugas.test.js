@@ -152,3 +152,10 @@ test('nama from a borderless table: one cell per line (Nama / : / value)', () =>
   const rows = 'Nama\n:\nGafur Pontororeng\nJabatan\n:\nMitra BPS\nTujuan/Tugas\n:\nMelakukan Pemutakhiran SLS Survei Ubinan Palawija Subround 3 Tahun 2026 di Desa Waelikut Kecamatan Waesama\n';
   assert.equal(parseSuratTugas(T109_HEAD + rows).nama, 'Gafur Pontororeng');
 });
+
+test('nama from a borderless table: every label with its colon, then the values (a label is never the name)', () => {
+  const labels = 'Nama :\nJabatan :\nTujuan/Tugas :\nWaktu Pelaksanaan :\nPembebanan :\n';
+  assert.equal(parseSuratTugas(T109_HEAD + labels + T109_VALUES).nama, 'Gafur Pontororeng');
+  const mixed = 'Nama : Jabatan\n: Gafur Pontororeng\n: Mitra BPS\n';
+  assert.equal(parseSuratTugas(T109_HEAD + mixed).nama, 'Gafur Pontororeng');
+});
