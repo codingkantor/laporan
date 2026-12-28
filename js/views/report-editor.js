@@ -46,7 +46,7 @@ export function createAndOpen(src) {
 export function mountEditor(el, reportId) {
   let report = null, missing = false, step = 0, edited = false, dirty = false;
   let desaReady;
-  const master = { desa: [], desaLoaded: false, desaReady: new Promise((r) => { desaReady = r; }), templates: [], categories: [] };
+  const master = { desa: [], desaLoaded: false, desaReady: new Promise((r) => { desaReady = r; }), templates: [], categories: [], petugas: [] };
 
   const persist = debounce(() => {
     dirty = false;
@@ -146,6 +146,8 @@ export function mountEditor(el, reportId) {
     }),
     watchMaster('activityTemplates', (l) => { master.templates = l.filter((t) => t.aktif !== false).sort((a, b) => a.urutan - b.urutan); }),
     watchMaster('photoCategories', (l) => { master.categories = l; if (report && step >= 2) draw(); }),
+    // Nama petugas untuk "Laporan atas nama".
+    watchMaster('petugas', (l) => { master.petugas = l.filter((p) => p.nama).sort((a, b) => a.nama.localeCompare(b.nama)); ctx.refreshPetugas?.(); }),
   ];
   const onOcr = (e) => { if (report && e.detail?.reportId === reportId) identitas.applyQueuedOcr(ctx); };
   window.addEventListener('lj-ocr', onOcr);

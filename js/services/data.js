@@ -3,10 +3,10 @@
 // cache lokal langsung memperbarui pembacaan (onSnapshot).
 import {
   doc, getDoc, getDocFromCache, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, startAfter,
-  getDocs, onSnapshot, writeBatch, serverTimestamp, documentId, addDoc,
+  getDocs, onSnapshot, writeBatch, serverTimestamp, documentId, addDoc, and, or,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { db } from '../firebase.js';
-import { bulanOf, byNewest } from '../lib/report-model.js';
+import { bulanOf, byNewest, namaPetugas } from '../lib/report-model.js';
 
 const snapList = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 const logErr = (what) => (e) => console.error(`Gagal ${what}:`, e);
@@ -127,16 +127,19 @@ export function watchMyReports(uid, cb, onErr) {
 
 export const deleteReport = (id) => deleteDoc(doc(db, 'reports', id));
 
+// Filter petugas mengikuti nama di laporan: atasNamaUid, atau pembuat untuk laporan lama tanpa atasNamaUid.
+// Laporan yang ia buatkan untuk orang lain ikut terambil lewat userId, lalu dibuang di sini.
 export async function listReportsAdmin({ bulan, jenis, status, userId, after } = {}) {
-  const parts = [where('bulan', '==', bulan)];
-  if (jenis) parts.push(where('jenis', '==', jenis));
-  if (status) parts.push(where('status', '==', status));
-  if (userId) parts.push(where('userId', '==', userId));
-  parts.push(orderBy('updatedAt', 'desc'));
+  const filters = [where('bulan', '==', bulan)];
+  if (jenis) filters.push(where('jenis', '==', jenis));
+  if (status) filters.push(where('status', '==', status));
+  if (userId) filters.push(or(where('atasNamaUid', '==', userId), where('userId', '==', userId)));
+  const parts = [and(...filters), orderBy('updatedAt', 'desc')];
   if (after) parts.push(startAfter(after));
   parts.push(limit(50));
   const s = await getDocs(query(collection(db, 'reports'), ...parts));
-  return { items: snapList(s), last: s.docs[s.docs.length - 1] || null };
+  const items = snapList(s);
+  return { items: userId ? items.filter((r) => namaPetugas(r, userId)) : items, last: s.docs[s.docs.length - 1] || null, more: s.docs.length === 50 };
 }
 
 // ── Master data: desa, activityTemplates, photoCategories ─────────────

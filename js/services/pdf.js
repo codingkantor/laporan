@@ -3,7 +3,7 @@
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
 import { KOLOM_KEGIATAN, buildKegiatanBody, photoRows, pageRule, sectionNewPage, fitBox } from '../lib/pdf-layout.js';
-import { renderDays } from '../lib/report-model.js';
+import { renderDays, untukOrangLain } from '../lib/report-model.js';
 import { judulLaporan } from '../lib/filename.js';
 
 const PAGE_W = 210, PAGE_H = 297, M = 20, CONTENT_W = PAGE_W - 2 * M, BOTTOM = PAGE_H - M;
@@ -55,7 +55,9 @@ export function generatePdf(report, profile, images, { jsPDF, autoTable }) {
   doc.setFont('times', 'normal').setFontSize(11);
   doc.text(`${report.kotaTtd || 'Namrole'}, ${report.tanggalTtd ? formatTanggal(report.tanggalTtd) : ''}`, cx, y, { align: 'center' });
   doc.text('Yang Melakukan Perjalanan', cx, y + 5, { align: 'center' });
-  if (profile?.signature) {
+  // Dibuatkan untuk orang lain: tanda tangan dikosongkan (ditandatangani manual), nama dari laporan.
+  const lain = untukOrangLain(report);
+  if (!lain && profile?.signature) {
     try {
       // Kotak 40×20 mm, perbandingan sisi tanda tangan dijaga (tidak melebar/memanjang).
       const { width, height } = doc.getImageProperties(profile.signature);
@@ -63,7 +65,7 @@ export function generatePdf(report, profile, images, { jsPDF, autoTable }) {
       doc.addImage(profile.signature, imgFormat(profile.signature), cx - 20 + b.x, y + 8 + b.y, b.w, b.h);
     } catch { /* tanda tangan rusak: lewati */ }
   }
-  doc.text(profile?.fullName || report.userName || '', cx, y + 34, { align: 'center' });
+  doc.text((lain ? report.userName : profile?.fullName || report.userName) || '', cx, y + 34, { align: 'center' });
 
   // 5. Dokumentasi
   const sections = (report.fotoSections || []).filter((s) => s.groups?.some((g) => g.photos?.length));

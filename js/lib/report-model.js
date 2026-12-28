@@ -2,9 +2,11 @@
 import { daysInRange, formatHariTanggal, jenisFromRange } from './dates.js';
 import { fillPlaceholders, extractNamaSurvei, namaTempat, judulLaporan, KODE_RE } from './text.js';
 
+// userName = nama di laporan (PDF, nama file, folder Drive); bawaannya nama pembuat.
+// atasNamaUid = uid petugas di laporan (null: nama diketik, tidak terdaftar); pembuatNama = nama pembuat.
 export function newReport({ id, userId, userName, today }) {
   return {
-    id, userId, userName,
+    id, userId, userName, atasNamaUid: userId, pembuatNama: userName,
     jenis: 'perjadin',
     nomorSurat: '', kegiatan: '', namaSurvei: '', namaSurveiManual: false, pembebanan: '',
     tempatTugas: [],
@@ -15,6 +17,21 @@ export function newReport({ id, userId, userName, today }) {
     status: 'draft',
     pdfFileId: null, pdfUpdatedAt: null,
   };
+}
+
+// Laporan dibuatkan untuk orang lain: PDF tanpa tanda tangan pembuat. Laporan lama (tanpa atasNamaUid) milik sendiri.
+export const untukOrangLain = (r) => r.atasNamaUid !== undefined && r.atasNamaUid !== r.userId;
+
+// Laporan tampil di filter petugas uid (Pantau Laporan): menurut nama di laporan.
+export const namaPetugas = (r, uid) => (r.atasNamaUid === undefined ? r.userId === uid : r.atasNamaUid === uid);
+
+// Nama yang diketik/dipilih di "Laporan atas nama": dicocokkan ke petugas terdaftar (huruf besar/kecil diabaikan).
+export function atasNama(typed, petugas, me) {
+  const nama = String(typed || '').trim().replace(/\s+/g, ' ');
+  const key = nama.toLowerCase();
+  if (!key || key === me.nama.toLowerCase()) return { userName: me.nama, atasNamaUid: me.uid };
+  const p = petugas.find((x) => x.nama.trim().replace(/\s+/g, ' ').toLowerCase() === key);
+  return p ? { userName: p.nama, atasNamaUid: p.id } : { userName: nama, atasNamaUid: null };
 }
 
 // templateDays (dari laporan yang disalin): baris kegiatan untuk hari baru menurut urutannya.

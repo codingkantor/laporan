@@ -2,7 +2,7 @@
 // Bukan iframe PDF: Chrome Android tidak bisa menampilkan PDF di dalam iframe.
 import { html, icon, on, toast, confirmDialog, loadScript, downloadBlob } from '../ui.js';
 import { state } from '../state.js';
-import { validateReport, renderDays } from '../lib/report-model.js';
+import { validateReport, renderDays, untukOrangLain } from '../lib/report-model.js';
 import { formatTanggal, formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas } from '../lib/text.js';
 import { KOLOM_KEGIATAN, buildKegiatanBody, photoRows, pageRule, sectionNewPage } from '../lib/pdf-layout.js';
@@ -36,8 +36,8 @@ export function a4(r, profile) {
     </table>
     <div class="ml-auto flex w-48 flex-col items-center text-center">
       <span>${r.kotaTtd}, ${r.tanggalTtd ? formatTanggal(r.tanggalTtd) : ''}</span><span>Yang Melakukan Perjalanan</span>
-      ${profile?.signature ? html`<img src="${profile.signature}" alt="Tanda tangan" class="my-1 h-14 object-contain">` : html`<span class="my-1 h-14"></span>`}
-      <span>${profile?.fullName || r.userName}</span>
+      ${!untukOrangLain(r) && profile?.signature ? html`<img src="${profile.signature}" alt="Tanda tangan" class="my-1 h-14 object-contain">` : html`<span class="my-1 h-14"></span>`}
+      <span>${untukOrangLain(r) ? r.userName : profile?.fullName || r.userName}</span>
     </div>
     ${sections.map((s, si) => html`<div class="mt-gutter-md flex flex-col gap-2 border-t border-dashed border-gray-400 pt-gutter-md">
       ${si > 0 && sectionNewPage(s) ? html`<p class="text-center text-[10px] italic text-gray-500" data-page-break>— halaman baru —</p>` : ''}

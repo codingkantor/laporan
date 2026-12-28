@@ -143,6 +143,7 @@ editor Apps Script lalu **Deploy → Manage deployments → Edit → Version: Ne
   WhatsApp tidak punya link foto: simpan fotonya ke galeri, atau salin lalu tempel.
 - Pasang ke layar utama HP: menu Chrome → **Tambahkan ke layar utama**.
 - Mengedit laporan yang sudah *Selesai* mengembalikannya ke *Draft*; buat PDF lagi untuk menimpa PDF di Drive.
+- Membuatkan laporan untuk petugas lain: ganti **Laporan atas nama** di langkah Identitas (pilih dari daftar atau ketik nama), lalu setujui konfirmasinya. PDF memakai nama itu tanpa tanda tangan (ditandatangani manual). Laporan tetap milik pembuat; di Pantau Laporan tampil di bawah nama di laporan, dengan kolom *Dibuat oleh*.
 - Admin: **Persetujuan Petugas → Aktifkan Notifikasi** di tiap HP admin, agar diberi tahu saat ada petugas baru
   mendaftar. Android: Chrome. iPhone/iPad (iOS 16.4+): pasang dulu lewat Safari → Bagikan →
   **Tambahkan ke Layar Utama**, buka dari ikon itu, baru aktifkan.

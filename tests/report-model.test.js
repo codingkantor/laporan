@@ -344,3 +344,41 @@ test('copyReport and retargetDayDesa turn the previous place name back into {des
   retargetDayDesa(r, 0, null);
   assert.equal(r.days[1].rows[0].kegiatan, 'Tiba dari Desa {desaSebelumnya}');
 });
+
+// ── Laporan atas nama petugas lain (rencana-perbaikan P36) ─────────────
+test('atas nama: new report is in the maker\'s own name; copies return to the copier', async () => {
+  const { copyReport, untukOrangLain } = await import('../js/lib/report-model.js');
+  const r = newReport({ id: 'r1', userId: 'u1', userName: 'Andi Lestaluhu', today: '2026-12-28' });
+  assert.equal(r.atasNamaUid, 'u1');
+  assert.equal(r.pembuatNama, 'Andi Lestaluhu');
+  assert.equal(untukOrangLain(r), false);
+  const c = copyReport({ ...r, userName: 'Maria Tasidjawa', atasNamaUid: 'u2' }, { id: 'c', userId: 'u3', userName: 'Johan Latuconsina', today: '2026-12-28' });
+  assert.deepEqual([c.userName, c.atasNamaUid, c.pembuatNama], ['Johan Latuconsina', 'u3', 'Johan Latuconsina']);
+});
+
+test('atas nama: untukOrangLain for other uid or typed name; old reports without the field are own', async () => {
+  const { untukOrangLain } = await import('../js/lib/report-model.js');
+  assert.equal(untukOrangLain({ userId: 'u1' }), false);
+  assert.equal(untukOrangLain({ userId: 'u1', atasNamaUid: 'u1' }), false);
+  assert.equal(untukOrangLain({ userId: 'u1', atasNamaUid: 'u2' }), true);
+  assert.equal(untukOrangLain({ userId: 'u1', atasNamaUid: null }), true);
+});
+
+test('atas nama: typed name matches a registered petugas (any case), own name, or stays unregistered', async () => {
+  const { atasNama } = await import('../js/lib/report-model.js');
+  const petugas = [{ id: 'u2', nama: 'Maria Tasidjawa' }, { id: 'u3', nama: 'Johan Latuconsina' }];
+  const me = { uid: 'u1', nama: 'Andi Lestaluhu' };
+  assert.deepEqual(atasNama('  maria   tasidjawa ', petugas, me), { userName: 'Maria Tasidjawa', atasNamaUid: 'u2' });
+  assert.deepEqual(atasNama('andi lestaluhu', petugas, me), { userName: 'Andi Lestaluhu', atasNamaUid: 'u1' });
+  assert.deepEqual(atasNama('', petugas, me), { userName: 'Andi Lestaluhu', atasNamaUid: 'u1' });
+  assert.deepEqual(atasNama('Budi Mahulete', petugas, me), { userName: 'Budi Mahulete', atasNamaUid: null });
+});
+
+test('atas nama: admin filter by petugas follows the name on the report', async () => {
+  const { namaPetugas } = await import('../js/lib/report-model.js');
+  assert.equal(namaPetugas({ userId: 'u1' }, 'u1'), true); // laporan lama
+  assert.equal(namaPetugas({ userId: 'u1', atasNamaUid: 'u1' }, 'u1'), true);
+  assert.equal(namaPetugas({ userId: 'u1', atasNamaUid: 'u2' }, 'u1'), false); // dibuatkan u1 untuk u2
+  assert.equal(namaPetugas({ userId: 'u1', atasNamaUid: 'u2' }, 'u2'), true);
+  assert.equal(namaPetugas({ userId: 'u1', atasNamaUid: null }, 'u1'), false);
+});

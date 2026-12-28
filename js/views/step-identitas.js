@@ -2,7 +2,8 @@
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatTempatTugas, extractNamaSurvei, namaTempat, jenisTempat } from '../lib/text.js';
 import { formatTanggalTugas, formatHariTanggal } from '../lib/dates.js';
-import { syncDays, buildFotoSections, applySuratTugas, fillDayDesa } from '../lib/report-model.js';
+import { syncDays, buildFotoSections, applySuratTugas, fillDayDesa, untukOrangLain, atasNama } from '../lib/report-model.js';
+import { state } from '../state.js';
 import { parseSuratTugas } from '../lib/surat-tugas.js';
 import { matchDesa } from '../lib/desa-match.js';
 import { compressImage } from '../services/images.js';
@@ -42,6 +43,8 @@ function desaResults(ctx, raw) {
       <span class="font-body text-body-md">${namaTempat(d)}</span>${d.kecamatan ? html`<span class="font-body text-body-sm text-light-on-surface-variant">Kec. ${d.kecamatan}</span>` : ''}</button></li>`)}${manual}</ul>`;
 }
 
+const petugasOptions = (ctx) => html`${ctx.master.petugas.map((p) => html`<option value="${p.nama}"></option>`)}`;
+
 export function view(ctx) {
   const r = ctx.report;
   const translok = r.jenis === 'translok';
@@ -62,6 +65,15 @@ export function view(ctx) {
   </section>
 
   <section class="card flex flex-col gap-gutter-lg p-gutter-lg">
+    <div class="flex flex-col gap-gutter-xs">
+      <label class="field-label" for="atas-nama">Laporan atas nama</label>
+      <input id="atas-nama" class="field" list="petugas-list" data-atas-nama value="${r.userName}" autocomplete="off" enterkeyhint="done">
+      <datalist id="petugas-list" data-petugas-list>${petugasOptions(ctx)}</datalist>
+      <p class="font-body text-body-sm ${untukOrangLain(r) ? 'text-light-secondary' : 'text-light-on-surface-variant'}">${untukOrangLain(r)
+        ? 'Dibuatkan untuk orang lain: tanda tangan dikosongkan, ditandatangani manual.'
+        : 'Bawaan nama Anda. Ganti bila membuatkan laporan petugas lain (pilih dari daftar atau ketik nama).'}</p>
+    </div>
+
     <div class="flex flex-col gap-gutter-xs">
       <span class="field-label" id="jenis-label">Jenis Laporan</span>
       <div role="radiogroup" aria-labelledby="jenis-label" class="grid grid-cols-2 gap-1 rounded border border-light-outline-variant bg-light-surface-container-low p-1">
@@ -100,6 +112,29 @@ export function view(ctx) {
 }
 
 export function bind(root, ctx) {
+  ctx.refreshPetugas = () => {
+    const dl = root.querySelector('[data-petugas-list]');
+    if (dl?.isConnected) dl.innerHTML = String(petugasOptions(ctx));
+  };
+  // Enter = selesai mengetik. preventDefault: tanpa ini Enter yang sama langsung menekan tombol di dialog konfirmasi.
+  on(root, 'keydown', '[data-atas-nama]', (e, t) => { if (e.key === 'Enter') { e.preventDefault(); t.blur(); } });
+  on(root, 'change', '[data-atas-nama]', async (e, t) => {
+    const r = ctx.report;
+    const next = atasNama(t.value, ctx.master.petugas, { uid: r.userId, nama: state.profile.fullName });
+    if (next.userName === r.userName && next.atasNamaUid === r.atasNamaUid) { t.value = r.userName; return; }
+    if (next.atasNamaUid !== r.userId && !await confirmDialog(`Laporan ini akan dibuat atas nama ${next.userName}. `
+      + 'Tanda tangan dikosongkan untuk ditandatangani manual. Lanjutkan?')) {
+      const input = root.querySelector('[data-atas-nama]'); // kolom bisa sudah digambar ulang
+      if (input) input.value = r.userName;
+      return;
+    }
+    ctx.change((x) => {
+      x.userName = next.userName;
+      x.atasNamaUid = next.atasNamaUid;
+      x.pembuatNama ||= state.profile.fullName; // laporan lama
+    }, { redraw: true });
+  });
+
   on(root, 'input', '[data-field]', (e, t) => {
     const key = t.dataset.field, value = t.value;
     ctx.change((r) => {

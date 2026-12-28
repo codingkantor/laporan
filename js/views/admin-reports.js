@@ -32,12 +32,13 @@ export function renderAdminReports(el) {
           ${select('userId', [['', 'Semua Petugas'], ...users.map((u) => [u.id, u.fullName])])}
           <input type="search" class="field w-44 py-gutter-sm" data-f="survei" value="${filter.survei}" placeholder="Cari survei…" aria-label="Survei">
         </div>
-        <div class="max-h-[70vh] overflow-auto"><table class="w-full min-w-[48rem] text-left font-body text-body-md">
+        <div class="max-h-[70vh] overflow-auto"><table class="w-full min-w-[56rem] text-left font-body text-body-md">
           <thead class="sticky top-0 z-10 bg-light-surface-container-low font-label text-label-md"><tr>
-            <th class="p-gutter-md">Petugas</th><th class="p-gutter-md">Survei & Nomor Surat</th><th class="p-gutter-md">Jenis</th>
+            <th class="p-gutter-md">Petugas</th><th class="p-gutter-md">Dibuat oleh</th><th class="p-gutter-md">Survei & Nomor Surat</th><th class="p-gutter-md">Jenis</th>
             <th class="p-gutter-md">Tanggal Tugas</th><th class="p-gutter-md">Status</th><th class="p-gutter-md text-right">Aksi</th></tr></thead>
           <tbody>${shown.map((r) => html`<tr class="border-t border-light-outline-variant" data-report="${r.id}">
             <td class="p-gutter-md">${r.userName}</td>
+            <td class="p-gutter-md text-light-on-surface-variant" data-dibuat>${r.pembuatNama || r.userName}</td>
             <td class="p-gutter-md"><div class="font-label text-label-md">${reportTitle(r)}</div><div class="font-mono text-body-sm text-light-on-surface-variant">${r.nomorSurat}</div></td>
             <td class="p-gutter-md">${JENIS[r.jenis] || ''}</td>
             <td class="p-gutter-md">${r.tanggalMulai ? formatTanggalTugas(r.tanggalMulai, r.tanggalSelesai || r.tanggalMulai) : '–'}</td>
@@ -57,7 +58,7 @@ export function renderAdminReports(el) {
       const { bulan, jenis, status, userId } = filter;
       const res = await listReportsAdmin({ bulan, jenis, status, userId, after: append ? last : null });
       items = append ? [...items, ...res.items] : res.items;
-      last = res.last; more = res.items.length === 50;
+      last = res.last; more = res.more;
     } catch (e) {
       toast(`Gagal memuat laporan: ${e.message}`, 'error');
     }

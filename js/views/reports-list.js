@@ -8,7 +8,7 @@ import { watchMyReports, deleteReport } from '../services/data.js';
 import { callGateway } from '../services/gateway.js';
 import { allItems } from '../services/idb.js';
 import { purgeReport, pendingDeletesFor, getPdfBlob } from '../services/uploads.js';
-import { paginate } from '../lib/report-model.js';
+import { paginate, untukOrangLain } from '../lib/report-model.js';
 import { appPage } from './layout.js';
 import { copyToMine, sendToPetugas } from './report-share.js';
 import { savePdf } from './step-pratinjau.js';
@@ -46,6 +46,7 @@ export function reportCard(r, pending, { full = false } = {}) {
       ${r.status === 'selesai' ? html`<button type="button" data-act="pdf" aria-label="Unduh PDF" title="Unduh PDF"
         class="-mr-1 -mt-1 shrink-0 rounded-full p-1.5 text-light-primary hover:bg-light-surface-container">${icon('download', 'text-[22px]')}</button>` : ''}</div>
     <h3 class="font-headline text-title-md">${reportTitle(r)}</h3>
+    ${untukOrangLain(r) ? html`<p class="font-label text-label-md text-light-secondary">Atas nama ${r.userName}</p>` : ''}
     ${r.nomorSurat ? html`<p class="font-mono text-body-sm text-light-on-surface-variant">${r.nomorSurat}</p>` : ''}
     ${r.tempatTugas?.length ? html`<p class="font-body text-body-md">${formatTempatTugas(r.tempatTugas)}</p>` : ''}
     <p class="font-body text-body-sm text-light-on-surface-variant">${JENIS[r.jenis] || ''} • ${tanggal}</p>
