@@ -27,15 +27,18 @@ export function namaTempat(t) {
   return j === 'desa' || j === 'kelurahan' ? `${JENIS_TEMPAT[j]} ${n}` : n;
 }
 
+// Dengan dusun atau kantor di dalam desa itu (dari surat tugas): "Dusun Fatiban, Desa Hote".
+export const tempatLengkap = (t) => (t.detail ? `${t.detail}, ${namaTempat(t)}` : namaTempat(t));
+
 const berKecamatan = (t) => t.kecamatan && ['desa', 'kelurahan'].includes(jenisTempat(t));
 
 // Desa/kelurahan dikelompokkan per kecamatan; tempat lain ditulis namanya saja, sesuai urutan dipilih.
 export function formatTempatTugas(list) {
   const parts = [], groups = new Map();
   for (const t of list) {
-    if (!berKecamatan(t)) { parts.push(namaTempat(t)); continue; }
+    if (!berKecamatan(t)) { parts.push(tempatLengkap(t)); continue; }
     if (!groups.has(t.kecamatan)) { groups.set(t.kecamatan, []); parts.push(groups.get(t.kecamatan)); }
-    groups.get(t.kecamatan).push(namaTempat(t));
+    groups.get(t.kecamatan).push(tempatLengkap(t));
   }
   const kec = new Map([...groups].map(([k, v]) => [v, k]));
   return joinIndo(parts.map((p) => (typeof p === 'string' ? p : `${joinIndo(p)} Kecamatan ${kec.get(p)}`)));

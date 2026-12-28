@@ -1,6 +1,6 @@
 // Langkah 1: Identitas + baca surat tugas (blueprint §7.2 Langkah 1, §7.3; mockup buat_laporan_identitas).
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
-import { formatTempatTugas, extractNamaSurvei, namaTempat, jenisTempat } from '../lib/text.js';
+import { formatTempatTugas, extractNamaSurvei, namaTempat, tempatLengkap, jenisTempat } from '../lib/text.js';
 import { formatTanggalTugas, formatHariTanggal } from '../lib/dates.js';
 import { syncDays, buildFotoSections, applySuratTugas, fillDayDesa, untukOrangLain, atasNama } from '../lib/report-model.js';
 import { state } from '../state.js';
@@ -95,7 +95,7 @@ export function view(ctx) {
       <div data-desa-results></div>
       ${r.tempatTugas.length ? html`<div class="flex flex-wrap gap-gutter-xs">${r.tempatTugas.map((t) => html`
         <span class="inline-flex items-center gap-1 rounded-full bg-light-primary-container py-1 pl-2.5 pr-1 font-label text-label-sm text-light-on-primary-container">
-          ${namaTempat(t)}${t.kecamatan ? ` (${t.kecamatan})` : ''}
+          ${tempatLengkap(t)}${t.kecamatan ? ` (${t.kecamatan})` : ''}
           <button type="button" data-remove-desa="${t.desaId}" class="rounded-full p-0.5 hover:bg-white/20" aria-label="Hapus ${namaTempat(t)}">${icon('close', 'text-[14px]')}</button></span>`)}</div>
         ${preview(formatTempatTugas(r.tempatTugas))}` : ''}
     </div>
@@ -253,8 +253,8 @@ async function reviewAndApply(ctx, text) {
     ${field('atasNama', 'Laporan atas nama', p.nama)}
     ${field('kegiatan', 'Kegiatan', p.kegiatan, 'textarea')}
     <fieldset class="flex flex-col gap-gutter-xs"><legend class="field-label">Tempat Tugas${known.length ? '' : unread}</legend>
-      ${known.map((m) => html`<label class="flex items-center gap-gutter-sm font-body text-body-md"><input type="checkbox" name="desa" value="${m.desaId}" checked> ${namaTempat(m)}${m.kecamatan ? ` (${m.kecamatan})` : ''}</label>`)}
-      ${unknown.length ? html`<p class="font-body text-body-sm text-light-error">Tidak ada di daftar: ${unknown.map((m) => m.desa).join(', ')}. Cari atau ketik manual setelah ini.</p>` : ''}
+      ${known.map((m) => html`<label class="flex items-center gap-gutter-sm font-body text-body-md"><input type="checkbox" name="desa" value="${m.desaId}" checked> ${tempatLengkap(m)}${m.kecamatan ? ` (${m.kecamatan})` : ''}</label>`)}
+      ${unknown.length ? html`<p class="font-body text-body-sm text-light-error">Tidak ada di daftar: ${unknown.map((m) => (m.detail ? tempatLengkap(m) : m.desa)).join(', ')}. Cari atau ketik manual setelah ini.</p>` : ''}
     </fieldset>
     <div class="grid grid-cols-2 gap-gutter-sm">
       <label class="flex flex-col"><span class="field-label">Mulai${p.tanggalMulai ? '' : unread}</span><input type="date" class="field" name="mulai" value="${p.tanggalMulai || ''}"></label>

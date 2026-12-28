@@ -173,3 +173,9 @@ test('kodeAsing foto: only tempat/desa/kecamatan are filled in photo titles', ()
   assert.equal(kodeAsing('Sampai di Desa {desa}', { foto: true }), '');
   assert.equal(kodeAsing('Menuju Desa {desaBerikut}', { foto: true }), 'Kode {desaBerikut} tidak bisa dipakai di sini.');
 });
+
+test('P40 formatTempatTugas writes the dusun or kantor before its desa', () => {
+  const hote = { desa: 'Hote', kecamatan: 'Waesama', detail: 'Dusun Fatiban' };
+  assert.equal(formatTempatTugas([hote]), 'Dusun Fatiban, Desa Hote Kecamatan Waesama');
+  assert.equal(formatTempatTugas([{ desa: 'Waelikut', kecamatan: 'Waesama' }, hote]), 'Desa Waelikut dan Dusun Fatiban, Desa Hote Kecamatan Waesama');
+});

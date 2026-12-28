@@ -16,19 +16,49 @@ function first(re, t, group = 1) {
 }
 
 // Surat bertabel tanpa garis: OCR bisa memisah label, titik dua, dan nilai per kolom atau per sel,
-// mis. "Nama :" / "Jabatan :" / ... lalu semua nilai. Label tidak pernah dipakai sebagai nama.
-const LABEL_BARIS = /^(?:Nama|Jabatan|NIP|Pangkat(?:\s*\/\s*Gol(?:ongan)?)?|Golongan|Tujuan\/Tugas|Untuk|Waktu\s+Pelaksanaan|Pembebanan)\s*:?$/i;
-const bukanLabel = (v) => (v && !LABEL_BARIS.test(v) ? v : null);
+// mis. "Nama :" / "Jabatan :" / ... lalu semua nilai. Label tidak pernah dipakai sebagai nilai.
+const LABEL = String.raw`(?:Nama|Kepada|Jabatan|NIP|Pangkat(?:\s*\/\s*Gol(?:ongan)?)?|Golongan|Tujuan\s*\/\s*Tugas|Untuk|Waktu\s+Pelaksanaan|Pembebanan)(?![A-Za-z])`;
+const barisDari = (text) => String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-// Nilai Nama = isi sesudah "Nama :" di baris itu, atau baris pertama sesudahnya yang bukan label dan bukan titik dua saja.
-function namaTabel(text) {
-  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const i = lines.findIndex((l) => /^Nama\b\s*:?/i.test(l));
-  if (i < 0) return null;
-  const own = bukanLabel(lines[i].replace(/^Nama\s*:?\s*/i, '').trim());
-  if (own) return own;
-  const v = lines.slice(i + 1).find((l) => !LABEL_BARIS.test(l) && !/^:+$/.test(l));
-  return v ? bukanLabel(v.replace(/^:\s*/, '').trim()) : null;
+// Nama = isian "Nama" (atau "Kepada") sesudah "Memberi tugas (kepada)". Bila label terpisah dari nilai:
+// isian pertama sesudah deretan label, karena Nama/Kepada selalu baris pertama tabel.
+function bacaNama(text) {
+  const penanda = [...text.matchAll(/Memberi[ \t]+Tugas(?:[ \t]+kepada\b[ \t]*:?)?/gi)].at(-1);
+  const cari = (lines) => {
+    let i = lines.findIndex((l) => /^Nama(?![A-Za-z])/i.test(l));
+    // "Kepada" berhuruf besar saja: "memberi tugas kepada:" bukan label nama.
+    if (i < 0) i = lines.findIndex((l) => /^(?:Kepada|KEPADA)(?![A-Za-z])/.test(l));
+    return i < 0 ? null : lines.slice(i).join('\n');
+  };
+  // Penanda ikut membawa "Kepada :" bila sebaris dengan isinya; karena itu juga dicari dari "kepada" itu.
+  const sesudah = penanda && text.slice(penanda.index + penanda[0].length);
+  const tabel = (penanda && (cari(barisDari(sesudah)) ?? cari(barisDari(penanda[0].replace(/^Memberi[ \t]+Tugas/i, '') + sesudah))))
+    ?? cari(barisDari(text));
+  if (!tabel) return null;
+  const awal = tabel.match(new RegExp(`^(?:[\\s:-]|${LABEL})+`, 'i'))[0];
+  // Nilai yang sebaris dengan label lain ("Jabatan : Mitra BPS") milik label itu: nama memang kosong.
+  if (new RegExp(`(?:Jabatan|NIP|Pangkat.*|Golongan|Tugas|Untuk|Pelaksanaan)[ \\t:-]*$`, 'i').test(awal)) return null;
+  const nama = tabel.slice(awal.length).split('\n')[0]
+    .replace(new RegExp(`\\s+${LABEL}.*$`, 'i'), '').replace(/\s+[A-Za-z/.]+\s*:.*$/, '').replace(/\s*:.*$/, '').trim();
+  return !nama || /\d/.test(nama) || nama.length > 60 ? null : nama;
+}
+
+// Pembebanan ditulis apa adanya. Bila label terpisah dari nilai: baris sesudah tanggal pelaksanaan
+// (tata letak per kolom), atau baris sesudah label (satu sel per baris).
+function bacaPembebanan(text, t) {
+  const lines = barisDari(text);
+  const i = lines.findLastIndex((l) => /^Pembebanan(?![A-Za-z])/i.test(l));
+  if (i >= 0) {
+    const isi = (l = '') => l.replace(/^[\s:]+/, '').replace(new RegExp(`(?:^|\\s+)[A-Za-z]+\\s*,\\s*${DATE}.*$`, 'i'), '').trim();
+    const own = isi(lines[i].replace(/^Pembebanan/i, ''));
+    if (/\d/.test(own)) return own;
+    const sisa = lines.slice(i + 1).filter((l) => !/^:+$/.test(l));
+    const k = sisa.findIndex((l) => new RegExp(`^[^,]*${DATE}$`, 'i').test(l));
+    const v = isi(sisa[k + 1]);
+    if (/\d/.test(v)) return v;
+  }
+  // Digit tunggal penutup ("... 524113 1") ikut, tetapi bukan tanggal yang menyusul.
+  return first(new RegExp(`\\b([A-Z]{2}[\\s.]*\\d{4}[A-Z\\d\\s.,]*?\\d{6}(?:\\.\\d+)*(?:\\s+\\d(?!\\d)(?!\\s+(?:${BULAN_RE})))?)`), t);
 }
 
 export function parseSuratTugas(text) {
@@ -59,17 +89,7 @@ export function parseSuratTugas(text) {
     if (tempatText) tempatText = tempatText.replace(/\b(?:Desa\s+)?di\s+(?=(?:Desa|Kecamatan)\b)/gi, '').trim() || null;
   }
 
-  // Digit tunggal penutup ("... 524113 1") ikut, tetapi bukan tanggal yang menyusul.
-  const pembebanan = first(new RegExp(`(GG[\\s.]*\\d{4}.*?\\d{6}(?:\\s+\\d(?!\\d)(?!\\s+(?:${BULAN_RE})))?)`), t);
-
-  // Nama berhenti sebelum label berikutnya ("Jabatan :", "Untuk :", "Tujuan/Tugas :", "NIP :").
-  // "Kepada :" berhuruf besar saja: "Memberi tugas kepada:" bukan label nama.
-  const NEXT = String.raw`(?=\s+[A-Za-z/.]+\s*:|\s*:|$)`;
-  let nama = bukanLabel(first(new RegExp(String.raw`\bNama\s*:\s*(.+?)` + NEXT, 'i'), t))
-    ?? bukanLabel(first(new RegExp(String.raw`\bKepada\s*:\s*(.+?)` + NEXT), t))
-    ?? namaTabel(text)
-    ?? bukanLabel(first(/\bPembebanan\s*:\s*([^:]+?)\s*:/i, t));
-  if (!nama || /\d/.test(nama) || nama.length > 60) nama = null;
+  const nama = bacaNama(String(text || '')), pembebanan = bacaPembebanan(text, t);
 
   return { nomor, nama, kegiatan, tempatText, tanggalMulai, tanggalSelesai, pembebanan };
 }

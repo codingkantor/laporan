@@ -159,3 +159,51 @@ test('nama from a borderless table: every label with its colon, then the values 
   const mixed = 'Nama : Jabatan\n: Gafur Pontororeng\n: Mitra BPS\n';
   assert.equal(parseSuratTugas(T109_HEAD + mixed).nama, 'Gafur Pontororeng');
 });
+
+// P40: nama = isian "Nama" atau "Kepada" sesudah "Memberi tugas (kepada)"; Pembebanan ditulis apa adanya.
+const MENIMBANG = `SURAT TUGAS
+NOMOR : T-158/81093/VS.330/2026
+Menimbang : a. Surat Kepala Badan Pusat Statistik Provinsi Maluku Nomor B-42/81000/DL.230/2026 tentang Kegiatan Statistik Tahun Anggaran 2026;
+b. bahwa maka perlu menugaskan petugas dalam surat tugas ini untuk melaksanakan kegiatan tersebut;
+Mengingat : 1. Undang-Undang Nomor 16 Tahun 1997 tentang Statistik;
+`;
+const SIGN = 'Namrole, 29 Oktober 2026\nKepala BPS Kabupaten Buru\nSelatan\nCitra Wally, SE.\nNIP. 199001012020121001';
+const isian = (nama) => [nama, 'Melakukan Perjalanan Dinas dalam Rangka Pendataan\nSurvei Tanaman Pangan/Ubinan Palawija Subround 3\nTahun 2026 di Dusun Fatiban, Desa Hote Kecamatan\nWaesama',
+  '2 November 2026 s.d. 4 November 2026', 'WA 8130 BMA 007 005 524113'];
+const LAYOUTS = {
+  'one row per line': (l, v) => l.map((x, i) => `${x} : ${v[i]}`),
+  'labels with colons, then values': (l, v) => [...l.map((x) => `${x} :`), ...v],
+  'labels, then values with colons': (l, v) => [...l, ...v.map((x) => `: ${x}`)],
+  'labels, colons, values': (l, v) => [...l, ...l.map(() => ':'), ...v],
+  'one cell per line': (l, v) => l.flatMap((x, i) => [x, ':', v[i]]),
+};
+for (const [name, make] of Object.entries(LAYOUTS)) {
+  test(`P40 ${name}: nama and pembebanan for Kepada and Nama letters`, () => {
+    const a = parseSuratTugas(`${MENIMBANG}Memberi Tugas\n${make(['Kepada', 'Untuk', 'Waktu Pelaksanaan', 'Pembebanan'], isian('Budi Mahulete')).join('\n')}\n${SIGN}`);
+    assert.equal(a.nama, 'Budi Mahulete');
+    assert.equal(a.pembebanan, 'WA 8130 BMA 007 005 524113');
+    assert.equal(a.tempatText, 'Dusun Fatiban, Desa Hote Kecamatan Waesama');
+    assert.equal(a.tanggalSelesai, '2026-11-04');
+
+    const v = isian('Johan Latuconsina'); v.splice(1, 0, '-'); v[4] = 'GG.8130.BMA.007.005.0A.524113.000711';
+    const b = parseSuratTugas(`${T109_HEAD}${make(['Nama', 'Jabatan', 'Tujuan/Tugas', 'Waktu Pelaksanaan', 'Pembebanan'], v).join('\n')}\n${SIGN}`);
+    assert.equal(b.nama, 'Johan Latuconsina');
+    assert.equal(b.pembebanan, 'GG.8130.BMA.007.005.0A.524113.000711');
+  });
+}
+
+test('P40 nama only comes from after "Memberi tugas"; an empty one is not guessed', () => {
+  const lain = 'Nama : Citra Wally\nJabatan : Kepala\n';
+  assert.equal(parseSuratTugas(`${lain}Memberi tugas kepada:\nNama : Andi Lestaluhu\nJabatan : Mitra BPS`).nama, 'Andi Lestaluhu');
+  assert.equal(parseSuratTugas('Memberi Tugas Kepada:\nNama : Andi Lestaluhu\nJabatan : Mitra BPS').nama, 'Andi Lestaluhu');
+  assert.equal(parseSuratTugas('Memberi Tugas Kepada : Andi Lestaluhu Untuk : Melakukan Pendataan KSA Tahun 2026').nama, 'Andi Lestaluhu');
+  assert.equal(parseSuratTugas('Kepada : Andi Lestaluhu\nUntuk : Melakukan Pendataan KSA Tahun 2026').nama, 'Andi Lestaluhu', 'marker not read');
+  assert.equal(parseSuratTugas('Memberi tugas kepada:\nNama :\nJabatan : Mitra BPS').nama, null);
+});
+
+test('P40 pembebanan is copied as written, whatever its form', () => {
+  const p = (s) => parseSuratTugas(s).pembebanan;
+  assert.equal(p('Waktu Pelaksanaan : 6 Agustus 2026\nPembebanan : DIPA BPS Kabupaten Buru Selatan 2026\nNamrole, 1 Agustus 2026'), 'DIPA BPS Kabupaten Buru Selatan 2026');
+  assert.equal(p('Pembebanan : WA 8130 BMA 007 005 524113 Namrole, 1 Agustus 2026'), 'WA 8130 BMA 007 005 524113');
+  assert.equal(p('Pembebanan :\nNamrole, 1 Agustus 2026'), null);
+});

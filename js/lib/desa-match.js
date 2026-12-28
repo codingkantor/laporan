@@ -21,7 +21,9 @@ function similar(a, b) {
   return max ? 1 - levenshtein(a, b) / max : 0;
 }
 
-const SEP = /(?:\s*,\s*(?:dan\s+)?|\s+dan\s+)(?=Desa\s)/i;
+const SEP = /(?:\s*,\s*(?:dan\s+)?|\s+dan\s+)(?=(?:Desa|Dusun|Kantor)\s)/i;
+// Tempat di dalam desa: "Dusun X, Desa Y", "Kantor BPS ..., Desa Y".
+const bagianDesa = (nama) => /^dusun\s/i.test(nama) || jenisTempat({ nama }) === 'instansi';
 const THRESHOLD = 0.75;
 
 // "Desa A dan Desa B Kecamatan X dan Desa C Kecamatan Y" → [{desa:[A,B], kec:X}, {desa:[C], kec:Y}]
@@ -46,8 +48,11 @@ export function matchDesa(tempatText, desaList) {
   if (!tempatText || !String(tempatText).trim()) return [];
   const result = [];
   for (const { desaPart, kec } of groups(String(tempatText))) {
-    const names = desaPart.split(SEP).map((s) => s.replace(/^\s*Desa\s+/i, '').trim()).filter(Boolean);
-    for (const raw of names) {
+    const parts = desaPart.split(new RegExp(`(${SEP.source})`, 'i'));
+    let detail = '';
+    for (let i = 0; i < parts.length; i += 2) {
+      const raw = parts[i].replace(/^\s*Desa\s+/i, '').trim();
+      if (!raw) continue;
       let best = null, bestScore = 0, bestKec = false;
       for (const d of desaList) {
         const score = similar(raw, d.nama);
@@ -57,9 +62,17 @@ export function matchDesa(tempatText, desaList) {
           best = d; bestScore = score; bestKec = kecOk;
         }
       }
-      result.push(best
+      const tempat = best
         ? { desaId: best.id, desa: best.nama, kecamatan: best.kecamatan || '', jenis: jenisTempat(best) }
-        : { desaId: null, desa: raw, kecamatan: kec });
+        : { desaId: null, desa: raw, kecamatan: kec };
+      if (!best && bagianDesa(raw)) {
+        if (/^\s*,\s*$/.test(parts[i + 1] || '') && /^Desa\s/i.test(parts[i + 2])) { detail = raw; continue; }
+        // Tanpa desa: tempat tersendiri, seperti yang diketik manual di kolom Tempat Tugas.
+        Object.assign(tempat, { desaId: `manual-${norm(raw).replace(/[^a-z0-9]+/g, '-')}`, kecamatan: '', jenis: 'lainnya' });
+      }
+      if (detail) tempat.detail = detail;
+      detail = '';
+      result.push(tempat);
     }
   }
   return result;
