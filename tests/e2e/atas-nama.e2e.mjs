@@ -1,7 +1,7 @@
 // Laporan dibuatkan untuk petugas lain (rencana-perbaikan P36).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, newPage, signIn, ownerSet, waitDoc } from './helpers.mjs';
+import { setup, newPage, signIn, ownerSet, waitDoc, fakeGateway } from './helpers.mjs';
 
 const URL0 = 'http://127.0.0.1:5050/?emulator#';
 const thisMonth = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 7);
@@ -41,7 +41,7 @@ test('Laporan atas nama: own name by default, confirm before another name, Batal
   const dlg = page.locator('dialog');
   await dlg.getByText('Laporan ini akan dibuat atas nama Maria Tasidjawa.', { exact: false }).waitFor();
   await dlg.getByRole('button', { name: 'Batal' }).click();
-  assert.equal(await field.inputValue(), 'Andi Lestaluhu');
+  await page.waitForFunction(() => document.querySelector('[data-atas-nama]').value === 'Andi Lestaluhu');
 
   await field.fill('maria tasidjawa');
   await field.press('Enter');
@@ -91,4 +91,24 @@ test('Pantau Laporan: petugas filter follows the name on the report, with a Dibu
   await page.locator('[data-f=userId]').selectOption(uid);
   await rows(2);
   assert.deepEqual((await page.locator('tbody [data-report]').evaluateAll((l) => l.map((x) => x.dataset.report))).sort(), ['old', 'r1']);
+});
+
+test('Hasil Baca Surat Tugas: name from the letter as written, confirmed before it is used', async () => {
+  const { page: p2 } = await newPage(env.browser);
+  await fakeGateway(p2, () => ({ text: 'SURAT TUGAS\nNOMOR : T-109/81093/VS.310/2026\nNama : MARIA TASIDJAWA, S.ST\nUntuk : Melakukan Pemutakhiran SLS Survei Ubinan Palawija Subround 3 Tahun 2026' }));
+  await p2.getByText('Masuk Petugas Lapangan').waitFor();
+  await signIn(p2, 'andi@example.com', 'andi');
+  await p2.getByText('Halo, Andi Lestaluhu').waitFor();
+  await p2.goto(`${URL0}/laporan/r2/edit`);
+  await p2.getByRole('button', { name: 'Foto Surat Tugas' }).click();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await p2.locator('dialog [data-pick-gallery]').setInputFiles({ name: 'surat.png', mimeType: 'image/png', buffer: png });
+  const dlg = p2.locator('dialog');
+  await dlg.getByText('Hasil Baca Surat Tugas').waitFor();
+  assert.equal(await dlg.locator('input[name=atasNama]').inputValue(), 'MARIA TASIDJAWA, S.ST');
+  await dlg.getByRole('button', { name: 'Pakai' }).click();
+  await dlg.getByRole('button', { name: 'Ya, lanjutkan' }).click();
+  await waitDoc('reports/r2', (d) => d.fields.userName.stringValue === 'MARIA TASIDJAWA, S.ST' && d.fields.atasNamaUid?.stringValue === 'u2'
+    && d.fields.nomorSurat.stringValue === 'T-109/81093/VS.310/2026');
+  await p2.context().close();
 });

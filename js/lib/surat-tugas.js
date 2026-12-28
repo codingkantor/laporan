@@ -46,9 +46,11 @@ export function parseSuratTugas(text) {
   // Digit tunggal penutup ("... 524113 1") ikut, tetapi bukan tanggal yang menyusul.
   const pembebanan = first(new RegExp(`(GG[\\s.]*\\d{4}.*?\\d{6}(?:\\s+\\d(?!\\d)(?!\\s+(?:${BULAN_RE})))?)`), t);
 
+  // Nama berhenti sebelum label berikutnya ("Jabatan :", "Untuk :", "Tujuan/Tugas :", "NIP :").
   // "Kepada :" berhuruf besar saja: "Memberi tugas kepada:" bukan label nama.
-  let nama = first(/\bNama\s*:\s*(.+?)(?=\s+Jabatan\b|\s*:|$)/i, t)
-    ?? first(/\bKepada\s*:\s*(.+?)(?=\s+Untuk\b|\s*:|$)/, t)
+  const NEXT = String.raw`(?=\s+[A-Za-z/.]+\s*:|\s*:|$)`;
+  let nama = first(new RegExp(String.raw`\bNama\s*:\s*(.+?)` + NEXT, 'i'), t)
+    ?? first(new RegExp(String.raw`\bKepada\s*:\s*(.+?)` + NEXT), t)
     ?? first(/\bPembebanan\s*:\s*([^:]+?)\s*:/i, t);
   if (nama && (/\d/.test(nama) || nama.length > 60)) nama = null;
 

@@ -372,6 +372,10 @@ test('atas nama: typed name matches a registered petugas (any case), own name, o
   assert.deepEqual(atasNama('andi lestaluhu', petugas, me), { userName: 'Andi Lestaluhu', atasNamaUid: 'u1' });
   assert.deepEqual(atasNama('', petugas, me), { userName: 'Andi Lestaluhu', atasNamaUid: 'u1' });
   assert.deepEqual(atasNama('Budi Mahulete', petugas, me), { userName: 'Budi Mahulete', atasNamaUid: null });
+  // Dari surat tugas: ditulis apa adanya (gelar, huruf kapital); gelar di belakang koma diabaikan saat mencocokkan.
+  assert.deepEqual(atasNama('MARIA TASIDJAWA, S.ST', petugas, me, { asIs: true }), { userName: 'MARIA TASIDJAWA, S.ST', atasNamaUid: 'u2' });
+  assert.deepEqual(atasNama('Andi Lestaluhu, S.Si', petugas, me, { asIs: true }), { userName: 'Andi Lestaluhu', atasNamaUid: 'u1' });
+  assert.deepEqual(atasNama('Budi Mahulete, SE', petugas, me, { asIs: true }), { userName: 'Budi Mahulete, SE', atasNamaUid: null });
 });
 
 test('atas nama: admin filter by petugas follows the name on the report', async () => {

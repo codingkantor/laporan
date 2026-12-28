@@ -119,20 +119,9 @@ export function bind(root, ctx) {
   // Enter = selesai mengetik. preventDefault: tanpa ini Enter yang sama langsung menekan tombol di dialog konfirmasi.
   on(root, 'keydown', '[data-atas-nama]', (e, t) => { if (e.key === 'Enter') { e.preventDefault(); t.blur(); } });
   on(root, 'change', '[data-atas-nama]', async (e, t) => {
-    const r = ctx.report;
-    const next = atasNama(t.value, ctx.master.petugas, { uid: r.userId, nama: state.profile.fullName });
-    if (next.userName === r.userName && next.atasNamaUid === r.atasNamaUid) { t.value = r.userName; return; }
-    if (next.atasNamaUid !== r.userId && !await confirmDialog(`Laporan ini akan dibuat atas nama ${next.userName}. `
-      + 'Tanda tangan dikosongkan untuk ditandatangani manual. Lanjutkan?')) {
-      const input = root.querySelector('[data-atas-nama]'); // kolom bisa sudah digambar ulang
-      if (input) input.value = r.userName;
-      return;
-    }
-    ctx.change((x) => {
-      x.userName = next.userName;
-      x.atasNamaUid = next.atasNamaUid;
-      x.pembuatNama ||= state.profile.fullName; // laporan lama
-    }, { redraw: true });
+    if (await setAtasNama(ctx, t.value)) return;
+    const input = root.querySelector('[data-atas-nama]'); // kolom bisa sudah digambar ulang
+    if (input) input.value = ctx.report.userName;
   });
 
   on(root, 'input', '[data-field]', (e, t) => {
@@ -183,6 +172,21 @@ export function bind(root, ctx) {
     const [file] = await pickPhotos({ title: 'Foto Surat Tugas' });
     if (file) readSuratTugas(ctx, file, root);
   });
+}
+
+// Ganti nama di laporan; nama orang lain dikonfirmasi dulu. false: dibatalkan atau tidak berubah.
+async function setAtasNama(ctx, typed, opts) {
+  const r = ctx.report;
+  const next = atasNama(typed, ctx.master.petugas, { uid: r.userId, nama: state.profile.fullName }, opts);
+  if (next.userName === r.userName && next.atasNamaUid === r.atasNamaUid) return false;
+  if (next.atasNamaUid !== r.userId && !await confirmDialog(`Laporan ini akan dibuat atas nama ${next.userName}. `
+    + 'Tanda tangan dikosongkan untuk ditandatangani manual. Lanjutkan?')) return false;
+  ctx.change((x) => {
+    x.userName = next.userName;
+    x.atasNamaUid = next.atasNamaUid;
+    x.pembuatNama ||= state.profile.fullName; // laporan lama
+  }, { redraw: true });
+  return true;
 }
 
 // Terapkan perubahan tanggal/tempat dengan konfirmasi bila ada isi yang akan terhapus.
@@ -246,6 +250,7 @@ async function reviewAndApply(ctx, text) {
     ${tag === 'textarea' ? html`<textarea class="field" rows="2" name="${name}">${value || ''}</textarea>` : html`<input class="field" name="${name}" value="${value || ''}">`}</label>`;
   const fd = await formDialog('Hasil Baca Surat Tugas', html`<div class="flex max-h-[60vh] flex-col gap-gutter-md overflow-y-auto">
     ${field('nomor', 'Nomor Surat Tugas', p.nomor)}
+    ${field('atasNama', 'Laporan atas nama', p.nama || ctx.report.userName)}
     ${field('kegiatan', 'Kegiatan', p.kegiatan, 'textarea')}
     <fieldset class="flex flex-col gap-gutter-xs"><legend class="field-label">Tempat Tugas${known.length ? '' : unread}</legend>
       ${known.map((m) => html`<label class="flex items-center gap-gutter-sm font-body text-body-md"><input type="checkbox" name="desa" value="${m.desaId}" checked> ${namaTempat(m)}${m.kecamatan ? ` (${m.kecamatan})` : ''}</label>`)}
@@ -263,6 +268,7 @@ async function reviewAndApply(ctx, text) {
     tanggalMulai: fd.get('mulai'), tanggalSelesai: fd.get('selesai') };
   ctx.ocrNote = 'ok';
   await commit(ctx, applySuratTugas(ctx.report, edited, desa));
+  await setAtasNama(ctx, fd.get('atasNama'), { asIs: true }); // setelah isi surat: Batal hanya menolak nama
 }
 
 // Hasil OCR dari antrean (dibaca saat offline): hanya mengisi field yang masih kosong.

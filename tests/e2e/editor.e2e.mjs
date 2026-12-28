@@ -129,8 +129,13 @@ test('online OCR: review dialog marks unread fields, "Pakai" fills the form', as
   assert.equal(await dlg.locator('input[name=desa]').isChecked(), true);
   assert.equal(await dlg.getByText('tidak terbaca').count(), 1); // hanya Pembebanan
   await dlg.locator('input[name=nomor]').fill('T-159C/81093/VS.330/2026');
+  assert.equal(await dlg.locator('input[name=atasNama]').inputValue(), 'Marvel Jisen Solissa'); // nama di surat
   await dlg.getByRole('button', { name: 'Pakai' }).click();
+  // Nama orang lain: konfirmasi dulu. Batal: isi surat tetap dipakai, nama laporan tidak berubah.
+  await dlg.getByText('Laporan ini akan dibuat atas nama Marvel Jisen Solissa.', { exact: false }).waitFor();
+  await dlg.getByRole('button', { name: 'Batal' }).click();
   await p2.getByText('Surat Tugas terbaca — silakan periksa kembali sebelum lanjut.').waitFor();
+  assert.equal(await p2.locator('[data-atas-nama]').inputValue(), 'Melsi Solin Syauta');
   assert.equal(await p2.locator('[data-field=nomorSurat]').inputValue(), 'T-159C/81093/VS.330/2026');
   assert.equal(await p2.locator('[data-field=namaSurvei]').inputValue(), 'KSA Bulan Oktober Tahun 2026');
   await p2.getByText('Desa Mngeswaen (Fena Fafan)').waitFor();
@@ -175,6 +180,7 @@ test('sumber foto: Ctrl+V di Foto Surat Tugas, link Google Drive dan tombol Temp
   await p3.locator('dialog').getByText('Hasil Baca Surat Tugas').waitFor();
   assert.ok(calls.includes('ocr'));
   await p3.locator('dialog').getByRole('button', { name: 'Pakai' }).click();
+  await p3.locator('dialog').getByRole('button', { name: 'Batal' }).click(); // nama di surat orang lain: tetap atas nama sendiri
   await p3.getByText('Desa Mngeswaen (Fena Fafan)').waitFor();
 
   await p3.locator('[data-goto="2"]').click();

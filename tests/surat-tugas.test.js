@@ -125,3 +125,9 @@ Namrole, 24 Maret 2026`);
   assert.equal(ganda.tempatText, 'Desa Mngeswaen Kecamatan Fena Fafan');
   assert.equal(ganda.pembebanan, 'GG 2910 BMA.007 051.0A 524113');
 });
+
+test('nama stops before the next label (Tujuan/Tugas, Untuk, NIP, ...)', () => {
+  assert.equal(parseSuratTugas('Nama : Maria Tasidjawa Tujuan/Tugas : Melakukan Pendataan KSA Tahun 2026').nama, 'Maria Tasidjawa');
+  assert.equal(parseSuratTugas('Nama : MARIA TASIDJAWA, S.ST\nUntuk : Melakukan Pendataan KSA Tahun 2026').nama, 'MARIA TASIDJAWA, S.ST');
+  assert.equal(parseSuratTugas('Nama : Johan Latuconsina NIP : 199001012020121001').nama, 'Johan Latuconsina');
+});

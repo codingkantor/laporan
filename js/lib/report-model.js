@@ -25,13 +25,14 @@ export const untukOrangLain = (r) => r.atasNamaUid !== undefined && r.atasNamaUi
 // Laporan tampil di filter petugas uid (Pantau Laporan): menurut nama di laporan.
 export const namaPetugas = (r, uid) => (r.atasNamaUid === undefined ? r.userId === uid : r.atasNamaUid === uid);
 
-// Nama yang diketik/dipilih di "Laporan atas nama": dicocokkan ke petugas terdaftar (huruf besar/kecil diabaikan).
-export function atasNama(typed, petugas, me) {
+// Nama yang diketik/dipilih di "Laporan atas nama": dicocokkan ke petugas terdaftar (huruf besar/kecil dan
+// gelar di belakang koma diabaikan). asIs (dari surat tugas): nama ditulis persis seperti di surat.
+const kunciNama = (s) => String(s || '').split(',')[0].trim().replace(/\s+/g, ' ').toLowerCase();
+export function atasNama(typed, petugas, me, { asIs = false } = {}) {
   const nama = String(typed || '').trim().replace(/\s+/g, ' ');
-  const key = nama.toLowerCase();
-  if (!key || key === me.nama.toLowerCase()) return { userName: me.nama, atasNamaUid: me.uid };
-  const p = petugas.find((x) => x.nama.trim().replace(/\s+/g, ' ').toLowerCase() === key);
-  return p ? { userName: p.nama, atasNamaUid: p.id } : { userName: nama, atasNamaUid: null };
+  if (!nama || kunciNama(nama) === kunciNama(me.nama)) return { userName: me.nama, atasNamaUid: me.uid };
+  const p = petugas.find((x) => kunciNama(x.nama) === kunciNama(nama));
+  return { userName: p && !asIs ? p.nama : nama, atasNamaUid: p ? p.id : null };
 }
 
 // templateDays (dari laporan yang disalin): baris kegiatan untuk hari baru menurut urutannya.
