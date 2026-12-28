@@ -129,15 +129,19 @@ export const deleteReport = (id) => deleteDoc(doc(db, 'reports', id));
 
 // Filter petugas mengikuti nama di laporan: atasNamaUid, atau pembuat untuk laporan lama tanpa atasNamaUid.
 // Laporan yang ia buatkan untuk orang lain ikut terambil lewat userId, lalu dibuang di sini.
+// bulan kosong = semua bulan, termasuk laporan yang Tanggal Tugasnya belum diisi.
 export async function listReportsAdmin({ bulan, jenis, status, userId, after } = {}) {
-  const filters = [where('bulan', '==', bulan)];
+  const filters = [];
+  if (bulan) filters.push(where('bulan', '==', bulan));
   if (jenis) filters.push(where('jenis', '==', jenis));
   if (status) filters.push(where('status', '==', status));
   if (userId) filters.push(or(where('atasNamaUid', '==', userId), where('userId', '==', userId)));
-  const parts = [and(...filters), orderBy('updatedAt', 'desc')];
+  const parts = [...(filters.length ? [and(...filters)] : []), orderBy('updatedAt', 'desc')];
   if (after) parts.push(startAfter(after));
   parts.push(limit(50));
   const s = await getDocs(query(collection(db, 'reports'), ...parts));
+  // Offline: Firestore menjawab kosong dari cache tanpa galat, padahal di server mungkin ada.
+  if (s.empty && s.metadata.fromCache) throw new Error('tidak ada koneksi internet');
   const items = snapList(s);
   return { items: userId ? items.filter((r) => namaPetugas(r, userId)) : items, last: s.docs[s.docs.length - 1] || null, more: s.docs.length === 50 };
 }

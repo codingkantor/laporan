@@ -2,7 +2,7 @@
 // Semua file versi ini disimpan saat pemasangan, lalu selalu disajikan dari cache itu (versi tidak pernah tercampur).
 // Deploy baru terpasang di latar dan menunggu sampai pengguna menekan Perbarui (js/services/update.js) atau aplikasi
 // ditutup penuh. Naikkan versi setiap deploy: tanpa itu perubahan file tidak sampai ke pengguna.
-const CACHE_VERSION = '1.2.24'; // sama dengan js/version.js dan version.json
+const CACHE_VERSION = '1.2.25'; // sama dengan js/version.js dan version.json
 const APP_CACHE = `lj-app-${CACHE_VERSION}`;
 
 // Setiap file yang dimuat browser wajib ada di sini (diperiksa tests/sw.test.js).

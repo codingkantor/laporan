@@ -27,7 +27,8 @@ before(async () => {
   }
   await ownerSet('reports/rA', report('p0', 'Marvel Jisen Solissa', { status: 'selesai', pdfFileId: 'pdf-A' }));
   await ownerSet('reports/rB', report('p1', 'Yosafat Lesnussa', { namaSurvei: 'KSA' }));
-  await ownerSet('reports/rC', report('p1', 'Yosafat Lesnussa', { bulan: '2025-01', namaSurvei: 'Bulan Lain' }));
+  await ownerSet('reports/rC', report('p1', 'Yosafat Lesnussa', { tanggalMulai: '2025-01-07', tanggalSelesai: '2025-01-07', bulan: '2025-01', namaSurvei: 'Bulan Lain' }));
+  await ownerSet('reports/rD', report('p1', 'Yosafat Lesnussa', { tanggalMulai: '', tanggalSelesai: '', bulan: '', namaSurvei: 'Tanpa Tanggal' }));
   await page.getByText('Halo, Admin Kantor').waitFor();
 });
 after(() => env.close());
@@ -75,10 +76,24 @@ test('template & kategori: isi data awal lalu ubah urutan', async () => {
   assert.equal(await page.locator('tbody tr').count(), 5);
 });
 
-test('pantau laporan: filter bulan ini + status, lihat tanpa edit, PDF dari Drive', async () => {
+test('pantau laporan: awalnya semua bulan, filter bulan + status, lihat tanpa edit, PDF dari Drive', async () => {
   await page.goto(`${URL0}/admin`);
+  for (const id of ['rA', 'rB', 'rC', 'rD']) await page.locator(`[data-report="${id}"]`).waitFor();
+  const bulan = page.locator('[data-f=bulan]');
+  // Diketik angka demi angka: kolom tidak boleh digambar ulang di tahun "2" (0002).
+  await bulan.focus();
+  await page.keyboard.type('01');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('2025', { delay: 150 });
+  await page.locator('[data-report="rB"]').waitFor({ state: 'detached' });
+  await page.locator('[data-report="rC"]').waitFor();
+  assert.equal(await page.locator('[data-report]').count(), 1);
+  await page.getByRole('button', { name: 'Semua bulan' }).click();
+  await page.locator('[data-report="rD"]').waitFor();
+  assert.equal(await bulan.inputValue(), '');
+  await bulan.fill(thisMonth);
+  await page.locator('[data-report="rC"]').waitFor({ state: 'detached' });
   await page.locator('[data-report="rB"]').waitFor();
-  assert.equal(await page.locator('[data-report="rC"]').count(), 0);
   await page.locator('[data-f=status]').selectOption('selesai');
   await page.locator('[data-report="rB"]').waitFor({ state: 'detached' });
   assert.equal(await page.locator('[data-report]').count(), 1);
@@ -87,11 +102,29 @@ test('pantau laporan: filter bulan ini + status, lihat tanpa edit, PDF dari Driv
   await popup.waitForLoadState().catch(() => {});
   for (let i = 0; i < 50 && calls.at(-1)?.action !== 'getFile'; i++) await page.waitForTimeout(100); // tab PDF bisa terbuka sebelum gateway dipanggil
   assert.deepEqual([calls.at(-1).action, calls.at(-1).reportId, calls.at(-1).driveFileId], ['getFile', 'rA', 'pdf-A']);
+  await page.bringToFront(); // tab PDF di depan membuat klik Playwright di halaman ini menunggu tanpa akhir
 
   await page.locator('[data-report="rA"]').getByRole('link', { name: 'Lihat' }).click();
   await page.getByText('LAPORAN PERJALANAN DINAS').waitFor();
   assert.equal(await page.getByRole('link', { name: 'Edit' }).count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Hapus' }).count(), 0);
+});
+
+test('pantau laporan: gagal memuat tampil sebagai galat di tabel, bukan "Tidak ada laporan"', async () => {
+  await page.goto(`${URL0}/admin`);
+  await page.locator('[data-f=status]').selectOption('');
+  await page.locator('[data-report="rB"]').waitFor();
+  await ctx.setOffline(true);
+  try {
+    await page.locator('[data-f=bulan]').fill('2001-01');
+    await page.getByText('Gagal memuat laporan: tidak ada koneksi internet').waitFor();
+    assert.equal(await page.getByText('Tidak ada laporan untuk filter ini.').count(), 0);
+  } finally { await ctx.setOffline(false); }
+  for (let i = 0; i < 20 && !await page.getByText('Tidak ada laporan untuk filter ini.').count(); i++) {
+    await page.getByRole('button', { name: 'Coba lagi' }).click({ timeout: 1000 }).catch(() => {});
+    await page.waitForTimeout(500);
+  }
+  assert.equal(await page.getByText('Tidak ada laporan untuk filter ini.').count(), 1);
 });
 
 test('kelola admin: admin terakhir tidak bisa dicabut; tambah lalu cabut', async () => {

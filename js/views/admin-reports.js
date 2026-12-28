@@ -6,15 +6,12 @@ import { getPdfBlob } from '../services/uploads.js';
 import { adminPage, viewRoot } from './layout.js';
 import { JENIS, reportTitle } from './reports-list.js';
 
-const thisMonth = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 7);
-
 // Filter bertahan selama aplikasi terbuka (kembali dari "Lihat" tidak mengulang dari awal).
 const filter = { bulan: '', jenis: '', status: '', userId: '', survei: '' };
 
 export function renderAdminReports(el) {
   el = viewRoot(el);
-  if (!filter.bulan) filter.bulan = thisMonth();
-  let items = [], last = null, more = false, loading = true, users = [];
+  let items = [], last = null, more = false, loading = true, error = '', users = [], seq = 0;
 
   const select = (name, options) => html`<select class="field w-auto py-gutter-sm" data-f="${name}" aria-label="${name}">
     ${options.map(([v, label]) => html`<option value="${v}" ${filter[name] === v ? html`selected` : ''}>${label}</option>`)}</select>`;
@@ -26,7 +23,9 @@ export function renderAdminReports(el) {
       <section class="card overflow-hidden">
         <div class="flex flex-wrap items-center gap-gutter-sm border-b border-light-outline-variant p-gutter-lg">
           <h2 class="mr-auto font-headline text-title-lg">Daftar Laporan Masuk</h2>
-          <input type="month" class="field w-auto py-gutter-sm" data-f="bulan" value="${filter.bulan}" aria-label="Bulan">
+          <button type="button" data-semua-bulan aria-pressed="${!filter.bulan}" class="btn-sm ${filter.bulan ? 'btn-tonal' : 'btn-primary'}">Semua bulan</button>
+          <label class="flex items-center gap-gutter-xs font-body text-body-sm text-light-on-surface-variant">Bulan tugas
+            <input type="month" class="field w-auto py-gutter-sm" data-f="bulan" value="${filter.bulan}"></label>
           ${select('jenis', [['', 'Semua Jenis'], ['translok', 'Translok'], ['perjadin', 'Perjalanan Dinas']])}
           ${select('status', [['', 'Semua Status'], ['draft', 'Draft'], ['selesai', 'Selesai']])}
           ${select('userId', [['', 'Semua Petugas'], ...users.map((u) => [u.id, u.fullName])])}
@@ -47,25 +46,37 @@ export function renderAdminReports(el) {
               ${r.pdfFileId ? html`<button type="button" data-pdf class="btn-sm btn-primary">PDF</button>` : ''}</td></tr>`)}
           </tbody></table></div>
         ${loading ? html`<p class="p-gutter-lg text-center text-light-on-surface-variant">Memuat…</p>`
-          : !shown.length ? html`<p class="p-gutter-lg text-center text-light-on-surface-variant">Tidak ada laporan untuk filter ini.</p>` : ''}
-        ${more && !loading ? html`<div class="border-t border-light-outline-variant p-gutter-md text-center"><button type="button" data-more class="btn-outline">Muat lagi</button></div>` : ''}
+          : error ? html`<div role="alert" class="flex flex-col items-center gap-gutter-sm p-gutter-lg text-center"><p class="text-light-error">Gagal memuat laporan: ${error}</p>
+            <button type="button" data-retry class="btn-sm btn-tonal">Coba lagi</button></div>`
+          : !shown.length ? html`<p class="p-gutter-lg text-center text-light-on-surface-variant">${more ? 'Belum ada yang cocok di laporan yang sudah dimuat. Tekan Muat lagi.' : 'Tidak ada laporan untuk filter ini.'}</p>` : ''}
+        ${more && !loading && !error ? html`<div class="border-t border-light-outline-variant p-gutter-md text-center"><button type="button" data-more class="btn-outline">Muat lagi</button></div>` : ''}
       </section>`));
   };
 
   const load = async (append = false) => {
-    loading = true; draw();
+    const no = ++seq; // filter bisa diganti sebelum jawaban lama datang: hanya permintaan terakhir yang dipakai
+    loading = true; error = ''; draw();
     try {
       const { bulan, jenis, status, userId } = filter;
       const res = await listReportsAdmin({ bulan, jenis, status, userId, after: append ? last : null });
+      if (no !== seq) return;
       items = append ? [...items, ...res.items] : res.items;
       last = res.last; more = res.more;
     } catch (e) {
-      toast(`Gagal memuat laporan: ${e.message}`, 'error');
+      if (no !== seq) return;
+      if (!append) { items = []; last = null; more = false; } // baris filter sebelumnya jangan tampil di bawah filter baru
+      error = e.message;
     }
     loading = false; draw();
   };
 
-  on(el, 'change', '[data-f]:not([data-f=survei])', (e, t) => { filter[t.dataset.f] = t.value; load(); });
+  on(el, 'change', '[data-f]:not([data-f=survei])', (e, t) => {
+    // Tahun yang baru diketik sebagian ("2" = 0002) belum dipakai, agar kolom tidak digambar ulang di tengah mengetik.
+    if (t.dataset.f === 'bulan' && t.value && t.value < '2000') return;
+    filter[t.dataset.f] = t.value; load();
+  });
+  on(el, 'click', '[data-semua-bulan]', () => { filter.bulan = ''; load(); });
+  on(el, 'click', '[data-retry]', () => load(items.length > 0));
   on(el, 'input', '[data-f=survei]', (e, t) => {
     filter.survei = t.value; draw();
     const s = el.querySelector('[data-f=survei]'); s.focus(); s.setSelectionRange(s.value.length, s.value.length);
