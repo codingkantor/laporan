@@ -1,7 +1,7 @@
 // Langkah 1: Identitas + baca surat tugas (blueprint §7.2 Langkah 1, §7.3; mockup buat_laporan_identitas).
 import { html, icon, on, toast, confirmDialog, formDialog } from '../ui.js';
 import { formatTempatTugas, extractNamaSurvei, namaTempat, tempatLengkap, jenisTempat } from '../lib/text.js';
-import { formatTanggalTugas, formatHariTanggal } from '../lib/dates.js';
+import { formatTanggalTugas, formatHariTanggal, daysInRange } from '../lib/dates.js';
 import { syncDays, buildFotoSections, applySuratTugas, fillDayDesa, untukOrangLain, atasNama } from '../lib/report-model.js';
 import { state } from '../state.js';
 import { parseSuratTugas } from '../lib/surat-tugas.js';
@@ -142,13 +142,25 @@ export function bind(root, ctx) {
     else ctx.change((x) => { x.jenis = 'perjadin'; }, { redraw: true });
   });
 
-  on(root, 'change', '[data-date]', (e, t) => {
-    const r = ctx.report;
-    let start = r.tanggalMulai, end = r.tanggalSelesai;
-    if (t.dataset.date === 'mulai') start = t.value; else end = t.value;
-    if (r.jenis === 'translok' || !end || end < start) end = start;
-    // Rentang lebih dari sehari selalu Perjalanan Dinas; satu hari mempertahankan pilihan petugas.
-    commit(ctx, { tanggalMulai: start, tanggalSelesai: end, jenis: start !== end ? 'perjadin' : r.jenis });
+  // Saat tahun diketik, browser mengirim change di tiap angka ("2" = tahun 0002). Tanggal yang diketik baru
+  // dipakai saat kolom ditinggalkan atau Enter; yang dipilih di kalender langsung dipakai.
+  let ditekan = false;
+  root.addEventListener('pointerdown', () => { ditekan = true; }, true);
+  for (const type of ['pointerup', 'pointercancel']) root.addEventListener(type, () => { ditekan = false; }, true);
+  on(root, 'keydown', '[data-date]', (e, t) => {
+    if (e.key === 'Enter') { e.preventDefault(); t.blur(); } else if (/^(\d|Backspace|Delete|Arrow(Up|Down))$/.test(e.key)) t.dataset.diketik = '';
+  });
+  on(root, 'change', '[data-date]', (e, t) => { if (!('diketik' in t.dataset)) terapkanTanggal(ctx, t); });
+  on(root, 'focusout', '[data-date]', (e, t) => {
+    if (!('diketik' in t.dataset)) return;
+    delete t.dataset.diketik;
+    const tuju = e.relatedTarget?.dataset, kolom = ['date', 'field'].find((k) => tuju?.[k]);
+    const terapkan = async () => {
+      await terapkanTanggal(ctx, t);
+      if (kolom) document.querySelector(`[data-${kolom}="${tuju[kolom]}"]`)?.focus();
+    };
+    // Menggambar ulang di tengah klik menghilangkan tombol yang sedang ditekan: tunggu kliknya selesai.
+    if (ditekan) window.addEventListener('pointerup', () => setTimeout(terapkan), { once: true }); else terapkan();
   });
 
   const search = root.querySelector('[data-desa-search]'), results = root.querySelector('[data-desa-results]');
@@ -187,6 +199,23 @@ async function setAtasNama(ctx, typed, opts) {
     x.pembuatNama ||= state.profile.fullName; // laporan lama
   }, { redraw: true });
   return true;
+}
+
+const MIN_TANGGAL = '2000-01-01', MAX_TANGGAL = '2100-12-31', MAX_HARI = 366;
+const terlaluPanjang = (start, end) => start && end > start && daysInRange(start, end).length > MAX_HARI;
+
+async function terapkanTanggal(ctx, t) {
+  const r = ctx.report, mulai = t.dataset.date === 'mulai';
+  if (t.value === (mulai ? r.tanggalMulai : r.tanggalSelesai) && !t.validity.badInput) return;
+  const tolak = (msg) => { toast(msg, 'error'); ctx.redraw(); };
+  if (t.validity.badInput) return tolak('Tanggal belum lengkap atau tidak ada di kalender. Tanggal sebelumnya dipakai lagi.');
+  if (t.value && (t.value < MIN_TANGGAL || t.value > MAX_TANGGAL)) return tolak('Tahun harus antara 2000 dan 2100. Tanggal sebelumnya dipakai lagi.');
+  const start = mulai ? t.value : r.tanggalMulai;
+  let end = mulai ? r.tanggalSelesai : t.value;
+  if (r.jenis === 'translok' || !end || end < start || (mulai && terlaluPanjang(start, end))) end = start;
+  if (terlaluPanjang(start, end)) return tolak('Rentang tugas lebih dari 1 tahun. Periksa tanggalnya.');
+  // Rentang lebih dari sehari selalu Perjalanan Dinas; satu hari mempertahankan pilihan petugas.
+  await commit(ctx, { tanggalMulai: start, tanggalSelesai: end, jenis: start !== end ? 'perjadin' : r.jenis });
 }
 
 // Terapkan perubahan tanggal/tempat dengan konfirmasi bila ada isi yang akan terhapus.
@@ -257,8 +286,8 @@ async function reviewAndApply(ctx, text) {
       ${unknown.length ? html`<p class="font-body text-body-sm text-light-error">Tidak ada di daftar: ${unknown.map((m) => (m.detail ? tempatLengkap(m) : m.desa)).join(', ')}. Cari atau ketik manual setelah ini.</p>` : ''}
     </fieldset>
     <div class="grid grid-cols-2 gap-gutter-sm">
-      <label class="flex flex-col"><span class="field-label">Mulai${p.tanggalMulai ? '' : unread}</span><input type="date" class="field" name="mulai" value="${p.tanggalMulai || ''}"></label>
-      <label class="flex flex-col"><span class="field-label">Selesai${p.tanggalSelesai ? '' : unread}</span><input type="date" class="field" name="selesai" value="${p.tanggalSelesai || ''}"></label>
+      <label class="flex flex-col"><span class="field-label">Mulai${p.tanggalMulai ? '' : unread}</span><input type="date" class="field" name="mulai" min="${MIN_TANGGAL}" max="${MAX_TANGGAL}" value="${p.tanggalMulai || ''}"></label>
+      <label class="flex flex-col"><span class="field-label">Selesai${p.tanggalSelesai ? '' : unread}</span><input type="date" class="field" name="selesai" min="${MIN_TANGGAL}" max="${MAX_TANGGAL}" value="${p.tanggalSelesai || ''}"></label>
     </div>
     ${field('pembebanan', 'Pembebanan Anggaran', p.pembebanan)}
   </div>`, { ok: 'Pakai' });
@@ -266,6 +295,10 @@ async function reviewAndApply(ctx, text) {
   const desa = known.filter((m) => fd.getAll('desa').includes(m.desaId));
   const edited = { nomor: fd.get('nomor').trim(), kegiatan: fd.get('kegiatan').trim(), pembebanan: fd.get('pembebanan').trim(),
     tanggalMulai: fd.get('mulai'), tanggalSelesai: fd.get('selesai') };
+  if (edited.tanggalSelesai && (edited.tanggalSelesai < edited.tanggalMulai || terlaluPanjang(edited.tanggalMulai, edited.tanggalSelesai))) {
+    edited.tanggalSelesai = edited.tanggalMulai;
+    toast('Tanggal selesai tidak cocok dengan tanggal mulai, jadi disamakan. Periksa lagi.', 'error');
+  }
   ctx.ocrNote = 'ok';
   await commit(ctx, applySuratTugas(ctx.report, edited, desa));
   // Setelah isi surat: Batal hanya menolak nama. Kosong (tidak terbaca): nama laporan tidak diubah.

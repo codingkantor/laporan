@@ -1,14 +1,10 @@
 // Mengurai teks hasil OCR surat tugas. Setiap field dicari di seluruh teks (bukan per baris)
 // agar tahan tata letak dua kolom. Field yang tidak ditemukan bernilai null; tidak pernah melempar.
-import { BULAN } from './dates.js';
+import { BULAN, daysInRange } from './dates.js';
+import { levenshtein } from './desa-match.js';
 
 const BULAN_RE = BULAN.join('|');
 const DATE = `(\\d{1,2})\\s+(${BULAN_RE})\\s+(\\d{4})`;
-
-function iso(d, bulan, y) {
-  const m = BULAN.findIndex((b) => b.toLowerCase() === bulan.toLowerCase()) + 1;
-  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-}
 
 function first(re, t, group = 1) {
   const m = t.match(re);
@@ -88,20 +84,80 @@ function bacaPembebanan(text, t) {
   return first(new RegExp(`\\b([A-Z]{2}[\\s.]*\\d{4}[A-Z\\d\\s.,]*?\\d{6}(?:\\.\\d+)*(?:\\s+\\d(?!\\d)(?!\\s+(?:${BULAN_RE})))?)`), t);
 }
 
+// ── Waktu pelaksanaan ─────────────────────────────────────────────────
+// Semua tanggal dulu disamakan menjadi <hari-bulan-tahun> (tahun boleh kosong), baru rentangnya dibaca.
+const SINGKATAN = { jan: 1, feb: 2, peb: 2, mar: 3, mrt: 3, apr: 4, jun: 6, jul: 7, ags: 8, agt: 8, agu: 8, agus: 8, aug: 8, sep: 9, sept: 9, okt: 10, oct: 10, nov: 11, nop: 11, des: 12, dec: 12 };
+function nomorBulan(kata) {
+  const k = kata.toLowerCase().replace(/[01358]/g, (c) => ({ 0: 'o', 1: 'l', 3: 'e', 5: 's', 8: 'b' })[c]);
+  if (SINGKATAN[k]) return SINGKATAN[k];
+  const jarak = BULAN.map((b) => levenshtein(k, b.toLowerCase()));
+  const min = Math.min(...jarak); // ejaan lama (Nopember, Pebruari) dan salah baca OCR berbeda satu huruf
+  return min <= (k.length > 3 ? 1 : 0) && jarak.filter((x) => x === min).length === 1 ? jarak.indexOf(min) + 1 : 0;
+}
+const angka = (s) => Number(s.replace(/[lI|]/g, '1').replace(/[oO]/g, '0'));
+const tanda = (asli, d, m, y) => (d >= 1 && d <= 31 && m >= 1 && m <= 12 ? ` <${d}-${m}-${y || ''}> ` : asli);
+const TAHUN = '2[0Oo][\\dOolI]{2}';
+
+const samakanTanggal = (s) => s.replace(/[<>]/g, ' ')
+  .replace(/(?<!\d)(20\d\d)-(\d\d)-(\d\d)(?!\d)/g, (a, y, m, d) => tanda(a, +d, +m, y))
+  .replace(/(?<![\d<]|\d[/.])(\d{1,2})\s*([/.-])\s*(\d{1,2})\s*\2\s*(20\d\d)(?!\d)/g, (a, d, _, m, y) => tanda(a, +d, +m, y))
+  .replace(new RegExp(`(?<![A-Za-z0-9])(?=[lIOo|]?\\d)([\\dlIOo|]{1,2})\\s*([A-Za-z][A-Za-z0-9]{2,8}?)(?:\\.?\\s*(${TAHUN}))?(?![A-Za-z0-9])`, 'g'),
+    (a, d, m, y) => tanda(a, angka(d), nomorBulan(m), y && angka(y)))
+  .replace(/\d+\s*(?:\([^)]*\)\s*)?hari(?:\s+kerja)?\b/gi, ' ')
+  .replace(/\b(?:hari|tanggal|tgl|selama|Senin|Selasa|Rabu|Kamis|Jum['’]?at|Sabtu|Minggu)\b[.,]?|[()]/gi, ' ')
+  .replace(/\s+/g, ' ').trim();
+
+const KUAT = String.raw`(?:s[\s.,/]*d\b[.,]?|sampai(?:\s+dengan)?\b|hingga\b)`;
+const PISAH = `(?:${KUAT}|,\\s*dan\\b|dan\\b|[-–—~&,])`;
+const BUTIR = String.raw`(?:<[\d-]+>|\d{1,2}(?![\w<]))`;
+
+// Rentang atau satu tanggal -> [mulai, selesai]. Yang mustahil atau terbalik: [null, null], tidak ditebak.
+function rentang(teks, sisa = '') {
+  const butir = (teks.match(/<[\d-]+>|\d+/g) || []).map((x) => {
+    const [d, m, y] = x.replace(/[<>]/g, '').split('-').map(Number);
+    return { d, m: m || 0, y: y || 0 };
+  });
+  while (butir.length && !butir.at(-1).m) butir.pop();
+  const a = { ...butir[0] }, b = { ...butir.at(-1) };
+  if (!a.y && !b.y) return [null, null];
+  const lengkap = a.m && b.m;
+  a.m ||= b.m;
+  // Tahun yang tidak ditulis ikut tanggal pasangannya; "30 Desember s.d. 2 Januari 2027" melewati tahun baru.
+  const lewatTahun = lengkap && a.m > b.m ? 1 : 0;
+  if (!a.y) a.y = b.y - lewatTahun; else if (!b.y) b.y = a.y + lewatTahun;
+  const iso = ({ d, m, y }) => {
+    const s = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    return new Date(Date.UTC(y, m - 1, d)).toISOString().startsWith(s) ? s : null;
+  };
+  const mulai = iso(a), selesai = iso(b);
+  if (!mulai || !selesai || selesai < mulai || daysInRange(mulai, selesai).length > 366) return [null, null];
+  // "3 November 2026 s.d. selesai": tanggal akhir ada tetapi tidak terbaca.
+  return [mulai, butir.length === 1 && new RegExp(`^\\s*(?:${KUAT}|dan\\b)`, 'i').test(sisa) ? null : selesai];
+}
+
+function bacaWaktu(text) {
+  const t = samakanTanggal(String(text || '').replace(/\s+/g, ' '));
+  // 1. Tepat sesudah label.
+  const sesudah = new RegExp(`(?:Pelaksanaan|Waktu)(?:[\\s:;.,/]|(?:kegiatan|tugas|mulai|dari|pada|yaitu|sejak)\\b)*(${BUTIR}(?:\\s*${PISAH}\\s*${BUTIR})*)`, 'gi');
+  for (const m of t.matchAll(sesudah)) if (m[1].includes('<')) return rentang(m[1], t.slice(m.index + m[0].length));
+  // 2. Kolom terpisah dari labelnya: rentang dengan "s.d." di mana saja.
+  const kuat = t.match(new RegExp(`(?<![\\w./-])${BUTIR}\\s*${KUAT}\\s*<[\\d-]+>`, 'i'));
+  if (kuat) return rentang(kuat[0]);
+  // 3. Baris yang isinya hanya tanggal, asal satu-satunya dan bukan tanggal tanda tangan surat.
+  if (!/Pelaksanaan|Waktu/i.test(t)) return [null, null];
+  const semua = barisDari(text);
+  const baris = semua.filter((l, i) => !/^\W*(?:tanggal|tgl)\b/i.test(l) && !/,$|(?:tanggal|tgl)\W*$/i.test(semua[i - 1] || ''))
+    .map((l) => samakanTanggal(l).match(new RegExp(`^[:\\s]*(${BUTIR}(?:\\s*${PISAH}\\s*${BUTIR})*)$`, 'i'))?.[1])
+    .filter((x) => x?.includes('<'));
+  return new Set(baris).size === 1 ? rentang(baris[0]) : [null, null];
+}
+
 export function parseSuratTugas(text) {
   const t = String(text || '').replace(/\s+/g, ' ').trim();
 
   const nomor = first(/\b([A-Z]-\w+\/\d+\/[\w.]+\/\d{4})\b/, t);
 
-  let tanggalMulai = null, tanggalSelesai = null;
-  const range = t.match(new RegExp(`${DATE}\\s*s\\.?\\s*d\\.?\\s*${DATE}`, 'i'));
-  const single = t.match(new RegExp(`Pelaksanaan\\s*:?\\s*${DATE}`, 'i'));
-  if (range) {
-    tanggalMulai = iso(range[1], range[2], range[3]);
-    tanggalSelesai = iso(range[4], range[5], range[6]);
-  } else if (single) {
-    tanggalMulai = tanggalSelesai = iso(single[1], single[2], single[3]);
-  }
+  const [tanggalMulai, tanggalSelesai] = bacaWaktu(text);
 
   let kegiatan = null, tempatText = null;
   // Label "Untuk :" / "Tujuan/Tugas :" dulu; cadangannya "Melakukan" berhuruf besar, karena
@@ -111,7 +167,7 @@ export function parseSuratTugas(text) {
   if (keg) {
     kegiatan = keg[1];
     const rest = t.slice(keg.index + keg[0].length);
-    tempatText = first(new RegExp(`^\\s*di\\s+(.+?)(?=\\s+(?:Waktu|Pembebanan)\\b|\\s+pada\\s+tanggal\\b|\\s*:|\\s+${DATE}|$)`, 'i'), rest);
+    tempatText = first(new RegExp(`^\\s*di\\s+(.+?)(?=\\s+(?:Waktu|Pembebanan)\\b|\\s+pada\\s+tanggal\\b|\\s*:|\\s+\\d{1,2}\\s*(?:${BULAN_RE}|s[\\s.,/]*d\\b|dan\\s+\\d|[-–]\\s*\\d|sampai|hingga)|$)`, 'i'), rest);
     // "Desa X di Kecamatan Y" -> "Desa X Kecamatan Y"; salah ketik "Desa di Desa X" -> "Desa X".
     if (tempatText) tempatText = tempatText.replace(/\b(?:Desa\s+)?di\s+(?=(?:Desa|Kecamatan)\b)/gi, '').trim() || null;
   }

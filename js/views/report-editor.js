@@ -73,7 +73,9 @@ export function mountEditor(el, reportId) {
     },
   };
 
+  let closed = false;
   function draw() {
+    if (closed) return; // perubahan tanggal bisa selesai sesudah halaman ditinggalkan
     if (missing || !report) {
       const msg = missing ? 'Laporan tidak ditemukan atau bukan milik Anda.' : 'Memuat laporan…';
       mount(el, appPage(null, html`<p class="font-body text-body-md text-light-on-surface-variant">${msg}</p>`, { title: 'Laporan', back: '#/' }));
@@ -157,6 +159,7 @@ export function mountEditor(el, reportId) {
   draw();
 
   return () => {
+    closed = true;
     flush();
     stops.forEach((s) => s());
     ctx.thumbs.forEach((url) => url && URL.revokeObjectURL(url));

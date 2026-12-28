@@ -253,3 +253,48 @@ test('nama kept whole when OCR puts all values on one line', () => {
   const s = `${T109_HEAD}Nama Jabatan Tujuan/Tugas Waktu Pelaksanaan Pembebanan\n: Johan Latuconsina : Mitra BPS : Melakukan Pendataan KSA Tahun 2026 di Desa Hote`;
   assert.equal(parseSuratTugas(s).nama, 'Johan Latuconsina');
 });
+
+// ── Tanggal pelaksanaan dalam berbagai penulisan ───────────────────────
+const surat = (waktu) => `SURAT TUGAS\nNOMOR : T-99/81093/VS.330/2026\nMenimbang : a. Surat tanggal 5 Januari 2026 dan 6 Januari 2026\nMemberi tugas kepada:
+Nama : Andi Lestaluhu\nJabatan : Mitra BPS\nTujuan/Tugas : Melakukan Pendataan Lapangan Survei Ubinan Subround 2 Tahun 2026 di Desa Waelikut
+Waktu Pelaksanaan : ${waktu}\nPembebanan : GG.8130.BMA.007.005.0A.524113\nNamrole, 1 Agustus 2026\nKepala BPS`;
+const waktu = (text) => { const r = parseSuratTugas(text); return [r.tanggalMulai, r.tanggalSelesai]; };
+
+test('execution dates: every common way of writing them', () => {
+  const NOV = ['2026-11-03', '2026-11-13'], AGU = ['2026-08-13', '2026-08-13'], SATU = ['2026-11-03', '2026-11-03'];
+  const kasus = [
+    [AGU, ['13 Agustus s.d. 13 Agustus 2026', '13 Agustus 2026', '13 AGUSTUS 2026', '13 Agustus 2026 s.d. 13 Agustus', '1 (satu) hari, 13 Agustus 2026', '13 Agustus 2026 (1 hari)',
+      '13 Agustus s.d.13 Agustus 2026', '13 Agustus s.d. 13\nAgustus 2026', '13 Agustus s,d. 13 Agustus 2026', 'l3 Agustus s.d. 13 Agustus 2026', '13 Agustus 2O26', '13Agustus 2026', '13Agustus2026', '13 Agustu5 2026', '13 Agt 2026', '13 Ags. 2026']],
+    [NOV, ['3', '3 November', '3 November 2026', '03 Nov 2026', 'Selasa, 3 November 2026', 'tanggal 3'].flatMap((a) => ['s.d.', 's.d', 's/d', 'sd', 's. d.', 'S.D.', '-', '–', 'sampai', 'sampai dengan', 'hingga'].map((p) => `${a} ${p} 13 November 2026`))],
+    [NOV, ['3-13 November 2026', '3 s.d. 13 Nopember 2026', '3 s.d. tanggal 13 November 2026', '3 Nov 2026 s.d. Jumat, 13 Nov 2026', '03/11/2026 s.d. 13/11/2026', '03-11-2026 s.d. 13-11-2026', '03.11.2026 s.d.13.11.2026', '03/11/2026-13/11/2026', '2026-11-03 s.d. 2026-11-13']],
+    [['2026-11-03', '2026-11-05'], ['3, 4 dan 5 November 2026', '3, 4, dan 5 November 2026', '3 dan 5 November 2026', '3 November 2026 dan 5 November 2026', '3 & 5 November 2026']],
+    [['2026-12-30', '2027-01-02'], ['30 Desember 2026 s.d. 2 Januari 2027', '30 Desember s.d. 2 Januari 2027', '30 Desember 2026 s.d. 2 Januari']],
+    [['2026-10-30', '2026-11-02'], ['30 Oktober s.d. 2 November 2026']],
+    [['2026-02-03', '2026-02-03'], ['3 Pebruari 2026', '3 Feb 2026']],
+    [['2026-06-03', '2026-07-04'], ['3 Juni s.d. 4 Juli 2026', '3 Jun1 s.d. 4 Ju1i 2026']],
+    [SATU, ['3 November 2026', '03/11/2026', 'Selasa, 3 November 2026', 'Hari/Tanggal: Selasa / 3 November 2026']],
+    [['2026-11-03', null], ['3 November 2026 s.d. selesai', '3 November 2026 s.d. l? Nxvxmber 2026']],
+    [[null, null], ['31 November 2026', '13 s.d. 3 November 2026', '30 s.d. 2 Januari 2027', '3 November', '32 Agustus 2026', 'selesai', '', '1 Januari 2026 s.d. 13 November 2028']],
+  ];
+  const salah = [];
+  for (const [harap, daftar] of kasus) for (const w of daftar) {
+    const r = waktu(surat(w));
+    if (String(r) !== String(harap)) salah.push(`${w}: ${r}`);
+  }
+  assert.deepEqual(salah, []);
+  const r = parseSuratTugas(surat('3 s.d. 13 November 2026'));
+  assert.deepEqual([r.tempatText, r.pembebanan, r.nama], ['Desa Waelikut', 'GG.8130.BMA.007.005.0A.524113', 'Andi Lestaluhu']);
+});
+
+test('execution dates found in any block order; signature date never used', () => {
+  const nilai = (w) => ['Andi Lestaluhu', 'Mitra BPS', 'Melakukan Pendataan Ubinan Tahun 2026 di Desa Waelikut', w, 'GG.8130.BMA.007.005.0A.524113'].join('\n');
+  for (const [w, harap] of [['3 s.d. 13 November 2026', ['2026-11-03', '2026-11-13']], ['3 November 2026', ['2026-11-03', '2026-11-03']], ['3 dan 4 November 2026', ['2026-11-03', '2026-11-04']]]) {
+    const blok = ['SURAT TUGAS\nNOMOR : T-99/81093/VS.330/2026', 'Memberi tugas kepada:', 'Nama\nJabatan\nTujuan/Tugas\nWaktu Pelaksanaan\nPembebanan', nilai(w), 'Namrole, 1 Agustus 2026\nKepala BPS'];
+    for (const u of permutasi(blok)) {
+      const r = parseSuratTugas(u.join('\n'));
+      assert.deepEqual([r.tanggalMulai, r.tanggalSelesai, r.tempatText], [...harap, 'Desa Waelikut'], u.join('\n'));
+    }
+  }
+  assert.deepEqual(waktu('SURAT TUGAS\nWaktu Pelaksanaan :\nPembebanan :\nNamrole,\n1 Agustus 2026'), [null, null]);
+  assert.deepEqual(waktu('SURAT TUGAS\nWaktu Pelaksanaan :\nPembebanan :\nPada tanggal\n: 1 Agustus 2026'), [null, null]);
+});

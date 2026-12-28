@@ -142,6 +142,62 @@ test('online OCR: review dialog marks unread fields, "Pakai" fills the form', as
   assert.equal(await p2.locator('[data-date=mulai]').inputValue(), '2026-10-26');
 });
 
+test('tanggal diketik angka demi angka; klik Lanjut, Tab, dan tanggal keliru', async () => {
+  const { page: p, ctx } = await newPage(env.browser);
+  await p.getByText('Masuk Petugas Lapangan').waitFor();
+  await signIn(p, 'melsi@example.com', 'melsi');
+  await p.getByText('Halo, Melsi Solin Syauta').waitFor();
+  await p.goto('http://127.0.0.1:5050/?emulator#/laporan/baru');
+  const mulai = p.locator('[data-date=mulai]'), selesai = p.locator('[data-date=selesai]');
+  await p.waitForURL(/edit/);
+  await mulai.waitFor();
+  await p.waitForTimeout(1000); // gambar ulang setelah laporan baru sampai di server
+  const ketik = async (loc, angka) => { await loc.focus(); await p.keyboard.type(angka, { delay: 30 }); };
+
+  // Hari = bulan, agar tidak bergantung urutan hari/bulan di komputer penguji.
+  await ketik(mulai, '08082026');
+  assert.equal(await mulai.inputValue(), '2026-08-08');
+  await p.getByRole('button', { name: /Lanjut/ }).click(); // satu klik cukup walau tanggal belum diterapkan
+  await p.getByText('1 hari otomatis terbentuk').waitFor();
+  await p.locator('[data-day]').getByRole('button', { name: 'Tambah Baris' }).click();
+  await p.locator('[data-row="0"] [data-k=kegiatan]').first().fill('Pendataan');
+  await p.locator('[data-goto="0"]').click();
+
+  // Tahun keliru ditolak, tanpa menawarkan hapus kegiatan.
+  await ketik(mulai, '08080026');
+  await p.keyboard.press('Enter');
+  await p.getByText('Tahun harus antara 2000 dan 2100').waitFor();
+  assert.equal(await mulai.inputValue(), '2026-08-08');
+  assert.equal(await p.locator('dialog[open]').count(), 0);
+
+  // Konfirmasi hapus muncul sekali, untuk tanggal akhir yang diketik.
+  await ketik(mulai, '09');
+  await p.waitForTimeout(200);
+  assert.equal(await p.locator('dialog[open]').count(), 0);
+  await p.keyboard.press('Enter');
+  await p.locator('dialog[open]').getByRole('button', { name: 'Batal' }).click();
+  assert.equal(await mulai.inputValue(), '2026-08-08');
+
+  // Perjalanan dinas: klik ke kolom lain menerapkan tanggal dan fokus tetap di kolom tujuan.
+  await p.locator('[data-jenis=perjadin]').click();
+  await ketik(selesai, '09092026');
+  await p.locator('[data-field=nomorSurat]').click();
+  await p.getByText(/8 Agustus.*9 September 2026/).first().waitFor();
+  await p.waitForFunction(() => document.activeElement?.dataset.field === 'nomorSurat');
+  await ketik(selesai, '09092029');
+  await p.keyboard.press('Enter');
+  await p.getByText('Rentang tugas lebih dari 1 tahun').waitFor();
+  assert.equal(await selesai.inputValue(), '2026-09-09');
+
+  // Meninggalkan editor tepat sesudah mengetik: halaman tujuan tidak tertimpa editor.
+  await ketik(selesai, '10102026');
+  await p.locator('a[href="#/"]').first().click();
+  await p.getByText('Halo, Melsi Solin Syauta').waitFor();
+  await p.waitForTimeout(500);
+  assert.equal(await p.locator('[data-editor]').count(), 0);
+  await ctx.close();
+});
+
 const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 // Tempel gambar seperti Ctrl+V: event paste berisi file, dikirim ke elemen yang sedang fokus.
 const pasteImage = (pg) => pg.evaluate((b64) => {
