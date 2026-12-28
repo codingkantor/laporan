@@ -2,6 +2,8 @@
  * Lapor Jejak — gateway Drive kantor.
  * Deploy: Web app, Execute as: Me (akun kantor), Who has access: Anyone.
  * Script Properties: FIREBASE_API_KEY, FIREBASE_PROJECT_ID, ROOT_FOLDER_ID (folder "Lapor Jejak" di Drive kantor).
+ * PUSH_TOKENS ditulis otomatis (perangkat admin penerima notifikasi). Akun kantor harus Owner project Firebase
+ * agar boleh mengirim notifikasi (scope firebase.messaging di appsscript.json).
  * Advanced service: Drive API v3 (identifier "Drive").
  *
  * Setiap permintaan POST membawa idToken Firebase. Identitas diverifikasi lewat Identity Toolkit,
@@ -25,7 +27,8 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var handler = ACTIONS[body.action];
     if (!handler) fail('BAD_REQUEST', 'Aksi tidak dikenal');
-    var ctx = checkCaller(body.idToken);
+    // notifyPending dipanggil petugas yang justru belum disetujui: cukup token valid.
+    var ctx = body.action === 'notifyPending' ? { uid: verify(body.idToken), token: body.idToken } : checkCaller(body.idToken);
     var out = handler(body, ctx);
     out.ok = true;
     return json(out);
@@ -287,6 +290,22 @@ function photosImageUrl(url) {
   return m[1] + '=w2048-h2048';
 }
 
+// ── Notifikasi push ke admin (Firebase Cloud Messaging) ──────────────
+// Token perangkat admin disimpan di Script Properties: {token: uid admin}.
+function pushTokens() { return JSON.parse(prop('PUSH_TOKENS') || '{}'); }
+function setPushTokens(t) { PropertiesService.getScriptProperties().setProperty('PUSH_TOKENS', JSON.stringify(t)); }
+
+// Pesan data (bukan notification): service worker aplikasi yang menampilkan notifikasinya.
+// x-goog-user-project: kuota dibebankan ke project Firebase, bukan project bawaan Apps Script.
+function sendPush(token, data) {
+  var project = prop('FIREBASE_PROJECT_ID');
+  return UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + project + '/messages:send', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'x-goog-user-project': project },
+    payload: JSON.stringify({ message: { token: token, data: data, webpush: { headers: { Urgency: 'high', TTL: '86400' } } } }),
+  });
+}
+
 // ── Aksi ─────────────────────────────────────────────────────────────
 var ACTIONS = {
   uploadPhoto: function (b, ctx) {
@@ -366,6 +385,50 @@ var ACTIONS = {
     var bytes = blob.getBytes();
     if (bytes.length > LINK_MAX) fail('BAD_REQUEST', 'Foto di link terlalu besar (maks 15 MB)');
     return { base64: Utilities.base64Encode(bytes), mimeType: type.split(';')[0] };
+  },
+
+  savePushToken: function (b, ctx) {
+    if (!isAdmin(ctx)) fail('FORBIDDEN', 'Hanya admin');
+    var token = String(b.token || '');
+    if (!/^[\w:-]{20,4096}$/.test(token)) fail('BAD_REQUEST', 'Token perangkat tidak valid');
+    withLock(function () {
+      var t = pushTokens();
+      delete t[token];
+      t[token] = ctx.uid;
+      var keys = Object.keys(t); // batas nilai Script Property 9 KB: simpan 30 perangkat terbaru
+      keys.slice(0, Math.max(0, keys.length - 30)).forEach(function (k) { delete t[k]; });
+      setPushTokens(t);
+    });
+    return {};
+  },
+
+  // Petugas baru menunggu persetujuan: kirim notifikasi ke perangkat admin, sekali per akun.
+  notifyPending: function (b, ctx) {
+    var u = fsGet('users/' + ctx.uid, ctx.token);
+    if (!u || u.status !== 'menunggu') return { sent: 0 };
+    var key = 'n:' + ctx.uid, props = PropertiesService.getScriptProperties();
+    var first = withLock(function () {
+      if (props.getProperty(key)) return false;
+      props.setProperty(key, '1');
+      return true;
+    });
+    if (!first) return { sent: 0 };
+    var cfg = fsGet('config/admins', ctx.token), admins = (cfg && cfg.uids) || [];
+    var tokens = pushTokens(), sent = 0, gone = [];
+    var data = { title: 'Petugas baru menunggu persetujuan', body: String(u.fullName || 'Petugas').slice(0, 80) + ' mendaftar di Lapor Jejak.', url: '#/admin/persetujuan' };
+    Object.keys(tokens).forEach(function (t) {
+      if (admins.indexOf(tokens[t]) < 0) return; // perangkat bekas admin tidak dikirimi
+      var res = sendPush(t, data), code = res.getResponseCode();
+      if (code === 200) sent++;
+      else if (code === 404) gone.push(t); // aplikasi dihapus atau izin dicabut
+      else console.error('FCM ' + code + ': ' + res.getContentText());
+    });
+    if (gone.length) withLock(function () {
+      var t = pushTokens();
+      gone.forEach(function (g) { delete t[g]; });
+      setPushTokens(t);
+    });
+    return { sent: sent };
   },
 
   ocr: function (b) {

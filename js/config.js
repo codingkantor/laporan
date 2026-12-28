@@ -7,6 +7,7 @@ export const firebaseConfig = {
   authDomain: 'laporan-bps8109.firebaseapp.com',
   projectId: 'laporan-bps8109',
   appId: '1:946692239761:web:7d90861914c81f59f52a30',
+  messagingSenderId: '946692239761', // nomor project, dipakai notifikasi push (FCM)
 };
 
 // URL Web App Apps Script (Deploy → Web app → URL yang berakhiran /exec).

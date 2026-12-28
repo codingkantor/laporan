@@ -47,14 +47,17 @@ const toV = (v) => Array.isArray(v) ? { arrayValue: { values: v.map(toV) } }
     : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toV(x)])) } }
       : { stringValue: String(v) };
 
-function makeEnv({ users = {}, reports = {}, admins = [], tokens = {}, web = {} } = {}) {
+function makeEnv({ users = {}, reports = {}, admins = [], tokens = {}, web = {}, fcm = {} } = {}) {
   const drive = makeDrive();
   const fetches = [];
+  const pushes = []; // pesan FCM terkirim: { token, data, auth, quota }
+  const props = new Map(Object.entries({ FIREBASE_API_KEY: 'k', FIREBASE_PROJECT_ID: 'p' }));
   const cache = new Map();
   const response = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
   const ctx = {
     console,
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ FIREBASE_API_KEY: 'k', FIREBASE_PROJECT_ID: 'p', ROOT_FOLDER_ID: drive.root.id })[k] }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k === 'ROOT_FOLDER_ID' ? drive.root.id : props.get(k) ?? null), setProperty: (k, v) => { props.set(k, String(v)); } }) },
+    ScriptApp: { getOAuthToken: () => 'office-oauth' },
     UrlFetchApp: {
       fetch: (url, opts) => {
         fetches.push(url);
@@ -63,6 +66,12 @@ function makeEnv({ users = {}, reports = {}, admins = [], tokens = {}, web = {} 
           const w = web[url], bytes = [...Buffer.from(w.body)];
           return { getResponseCode: () => w.code ?? 200, getContentText: () => w.body,
             getBlob: () => ({ getBytes: () => bytes, getContentType: () => w.type }) };
+        }
+        if (url.startsWith('https://fcm.googleapis.com/')) {
+          assert.equal(url, 'https://fcm.googleapis.com/v1/projects/p/messages:send');
+          const { message } = JSON.parse(opts.payload);
+          pushes.push({ token: message.token, data: message.data, auth: opts.headers.Authorization, quota: opts.headers['x-goog-user-project'] });
+          return response(fcm[message.token] ?? 200, {});
         }
         if (url.includes('accounts:lookup')) {
           const uid = tokens[JSON.parse(opts.payload).idToken];
@@ -99,7 +108,7 @@ function makeEnv({ users = {}, reports = {}, admins = [], tokens = {}, web = {} 
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
   const call = (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).body);
-  return { call, drive, fetches };
+  return { call, drive, fetches, pushes, props };
 }
 
 const B64 = Buffer.from('jpegbytes').toString('base64');
@@ -330,4 +339,44 @@ test('fetchImage: pending user is rejected; file over 15 MB is refused', () => {
   const url = `https://drive.google.com/file/d/${DRIVE_ID}/view`;
   assert.equal(call({ action: 'fetchImage', idToken: 't2', url }).code, 'NOT_APPROVED');
   assert.match(call({ action: 'fetchImage', idToken: 't1', url }).message, /terlalu besar/);
+});
+
+// ── Notifikasi push admin: petugas baru menunggu persetujuan ───────────
+const TOK = (n) => `tok-${n}-${'x'.repeat(30)}`;
+
+test('savePushToken: only admins can register a device', () => {
+  const { call, props } = makeEnv(base);
+  assert.equal(call({ action: 'savePushToken', idToken: 't1', token: TOK('u1') }).code, 'FORBIDDEN');
+  assert.equal(call({ action: 'savePushToken', idToken: 'ta', token: 'pendek' }).code, 'BAD_REQUEST');
+  assert.equal(call({ action: 'savePushToken', idToken: 'ta', token: TOK('adm') }).ok, true);
+  assert.deepEqual(JSON.parse(props.get('PUSH_TOKENS')), { [TOK('adm')]: 'adm' });
+});
+
+test('notifyPending: pending user notifies current admins once, with office OAuth on the Firebase project', () => {
+  const env = { ...base, users: { ...base.users, u2: { status: 'menunggu', fullName: 'Andi Lestaluhu' } } };
+  const { call, props, pushes } = makeEnv(env);
+  call({ action: 'savePushToken', idToken: 'ta', token: TOK('adm') });
+  props.set('PUSH_TOKENS', JSON.stringify({ ...JSON.parse(props.get('PUSH_TOKENS')), [TOK('old')]: 'bekasAdmin' }));
+  assert.equal(call({ action: 'notifyPending', idToken: 't2' }).sent, 1);
+  assert.deepEqual(pushes, [{ token: TOK('adm'), auth: 'Bearer office-oauth', quota: 'p',
+    data: { title: 'Petugas baru menunggu persetujuan', body: 'Andi Lestaluhu mendaftar di Lapor Jejak.', url: '#/admin/persetujuan' } }]);
+  assert.equal(call({ action: 'notifyPending', idToken: 't2' }).sent, 0); // sekali per akun
+  assert.equal(pushes.length, 1);
+});
+
+test('notifyPending: approved users send nothing; other actions still need approval', () => {
+  const { call, pushes } = makeEnv(base);
+  call({ action: 'savePushToken', idToken: 'ta', token: TOK('adm') });
+  assert.equal(call({ action: 'notifyPending', idToken: 't1' }).sent, 0);
+  assert.equal(call({ action: 'notifyPending', idToken: 'bad' }).code, 'UNAUTHENTICATED');
+  assert.equal(call({ action: 'savePushToken', idToken: 't2', token: TOK('u2') }).code, 'NOT_APPROVED');
+  assert.equal(pushes.length, 0);
+});
+
+test('notifyPending: device tokens FCM reports as gone are removed', () => {
+  const { call, props } = makeEnv({ ...base, fcm: { [TOK('mati')]: 404 } });
+  call({ action: 'savePushToken', idToken: 'ta', token: TOK('adm') });
+  call({ action: 'savePushToken', idToken: 'ta', token: TOK('mati') });
+  assert.equal(call({ action: 'notifyPending', idToken: 't2' }).sent, 1);
+  assert.deepEqual(Object.keys(JSON.parse(props.get('PUSH_TOKENS'))), [TOK('adm')]);
 });

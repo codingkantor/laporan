@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, newPage, signIn, ownerSet, waitDoc, drawSignature } from './helpers.mjs';
+import { setup, newPage, signIn, ownerSet, waitDoc, drawSignature, fakeGateway } from './helpers.mjs';
 
 let env;
 before(async () => { env = await setup(); });
@@ -8,6 +8,8 @@ after(() => env.close());
 
 test('login → onboarding → menunggu → disetujui admin → beranda', async () => {
   const { page } = await newPage(env.browser);
+  const calls = [];
+  await fakeGateway(page, (b) => { calls.push(b.action); return { sent: 1 }; });
   await page.getByText('Masuk Petugas Lapangan').waitFor();
 
   const uid = await signIn(page, 'marvel@example.com', 'marvel');
@@ -21,6 +23,12 @@ test('login → onboarding → menunggu → disetujui admin → beranda', async 
   const doc = await waitDoc(`users/${uid}`);
   assert.equal(doc.fields.status.stringValue, 'menunggu');
   assert.equal(doc.fields.signature.stringValue, '');
+  // Admin diberi tahu lewat notifikasi push, sekali saja walau halaman digambar ulang.
+  for (let i = 0; i < 50 && !calls.includes('notifyPending'); i++) await page.waitForTimeout(100);
+  await page.goto('http://127.0.0.1:5050/?emulator#/profil');
+  await page.goto('http://127.0.0.1:5050/?emulator#/menunggu');
+  await page.getByText('Menunggu Persetujuan Admin').waitFor();
+  assert.deepEqual(calls, ['notifyPending']);
 
   // Admin menyetujui → halaman pindah sendiri ke beranda.
   await ownerSet(`users/${uid}`, { fullName: 'Marvel Jisen Solissa', signature: '', status: 'disetujui' });
@@ -64,6 +72,11 @@ test('admin without approval status still reaches beranda', async () => {
   await page.goto('http://127.0.0.1:5050/?emulator#/profil');
   await page.locator('.chip-done', { hasText: 'Admin' }).waitFor();
   assert.equal(await page.getByText('Menunggu', { exact: true }).count(), 0);
+
+  // Notifikasi petugas baru: diaktifkan per perangkat; izin ditolak diberi tahu.
+  await page.goto('http://127.0.0.1:5050/?emulator#/admin/persetujuan');
+  await page.getByRole('button', { name: 'Aktifkan Notifikasi' }).click();
+  await page.getByText('Notifikasi tidak diizinkan.', { exact: false }).first().waitFor();
 });
 
 test('approved petugas can sign out from Profil', async () => {

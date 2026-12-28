@@ -77,10 +77,13 @@ Apps Script), dan **akun GitHub**. Di komputer: Node.js 20+ dan Firebase CLI (`n
    | `ROOT_FOLDER_ID` | ID folder **Lapor Jejak** |
 
 6. **Deploy → New deployment → Web app**: *Execute as* **Me (akun kantor)**, *Who has access* **Anyone**.
-   Izinkan akses yang diminta (Drive, Docs untuk baca surat tugas, koneksi keluar).
+   Izinkan akses yang diminta (Drive, Docs untuk baca surat tugas, koneksi keluar, kirim notifikasi Firebase).
+   Notifikasi push ke admin dikirim dengan akun kantor, jadi akun kantor harus **Owner** project Firebase.
 7. Salin **Web app URL** (berakhiran `/exec`) ke `GATEWAY_URL` di [js/config.js](js/config.js).
 
 Bila `Code.gs` diubah kemudian: **Deploy → Manage deployments → Edit → Version: New version**, agar URL tetap sama.
+Bila `appsscript.json` mendapat izin baru (mis. `firebase.messaging`), salin juga isinya, jalankan fungsi apa saja
+sekali di editor (mis. `doGet`) dan izinkan akses barunya, baru buat versi baru.
 
 ### 3. GitHub Pages
 
@@ -140,6 +143,9 @@ editor Apps Script lalu **Deploy → Manage deployments → Edit → Version: Ne
   WhatsApp tidak punya link foto: simpan fotonya ke galeri, atau salin lalu tempel.
 - Pasang ke layar utama HP: menu Chrome → **Tambahkan ke layar utama**.
 - Mengedit laporan yang sudah *Selesai* mengembalikannya ke *Draft*; buat PDF lagi untuk menimpa PDF di Drive.
+- Admin: **Persetujuan Petugas → Aktifkan Notifikasi** di tiap HP admin, agar diberi tahu saat ada petugas baru
+  mendaftar. Android: Chrome. iPhone/iPad (iOS 16.4+): pasang dulu lewat Safari → Bagikan →
+  **Tambahkan ke Layar Utama**, buka dari ikon itu, baru aktifkan.
 
 ---
 
@@ -182,5 +188,6 @@ Versi Firebase JS SDK dipin di `js/config.js` (`FIREBASE_VERSION`), di semua imp
 | Foto lama berstatus *Antre* | Perangkat belum online, atau laporan belum tersinkron; antrean mencoba ulang otomatis. Biarkan aplikasi terbuka: unggahan berhenti bila aplikasi ditutup atau layar mati. |
 | Beranda/Laporan Saya: "Daftar laporan belum termuat" | Firestore belum menjawab dalam 8 detik (sinyal lemah, atau penyimpanan HP macet setelah kamera dipakai). Tekan **Muat ulang**; foto di antrean tetap aman. |
 | Foto dari link: "tidak bisa dibuka atau bukan foto" | File Drive belum dibagikan ke "Siapa saja yang memiliki link", atau link Google Photos sudah tidak aktif. Untuk album Google Photos, yang terambil hanya foto sampulnya: bagikan satu foto saja. |
+| Notifikasi petugas baru tidak masuk | Pastikan **Aktifkan Notifikasi** sudah ditekan di HP itu dan izin notifikasi HP tidak diblokir. Di Apps Script → *Executions*, cari galat `FCM 403` (akun kantor bukan Owner project, atau *Firebase Cloud Messaging API* belum aktif di Google Cloud Console) atau `FCM 401` (izin `firebase.messaging` belum diizinkan). Tiap petugas hanya memicu satu notifikasi. |
 | Kartu laporan "Gagal unggah: …" | Apps Script menolak file (mis. akun belum disetujui). Perbaiki penyebabnya; antrean mencoba lagi tiap 10 menit. |
 | Pantau Laporan "Gagal memuat" dengan tautan indeks | Jalankan ulang `firebase deploy --only firestore:indexes`, atau buka tautan itu untuk membuat indeks. |

@@ -1,6 +1,7 @@
 // Login Google dan layar "menunggu persetujuan" (mockup login_persetujuan_akun).
 import { GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import { logout } from '../services/session.js';
+import { notifyAdmins } from '../services/push.js';
 import { auth } from '../firebase.js';
 import { html, icon, mount, on, toast } from '../ui.js';
 import { state } from '../state.js';
@@ -50,4 +51,5 @@ export function renderPending(el) {
       </div>
     </section>`));
   on(el, 'click', '[data-act=logout]', () => logout());
+  if (!ditolak) notifyAdmins();
 }

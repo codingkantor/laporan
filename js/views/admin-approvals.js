@@ -3,6 +3,7 @@ import { html, icon, mount, on, toast } from '../ui.js';
 import { state } from '../state.js';
 import { BULAN } from '../lib/dates.js';
 import { watchUsers, setUsersStatus } from '../services/data.js';
+import { pushStatus, enablePush, refreshPush, PUSH_UNSUPPORTED } from '../services/push.js';
 import { adminPage, viewRoot } from './layout.js';
 
 const TABS = [['menunggu', 'Menunggu'], ['disetujui', 'Disetujui'], ['ditolak', 'Ditolak']];
@@ -18,14 +19,28 @@ export function tanggalPendek(ts) {
   return d ? `${String(d.getDate()).padStart(2, '0')} ${BULAN[d.getMonth()].slice(0, 3)} ${d.getFullYear()}` : '–';
 }
 
+// Notifikasi push petugas baru, diaktifkan per perangkat (rencana-perbaikan P35).
+function pushBar(busy) {
+  const s = pushStatus();
+  const [ic, text] = s === 'granted' ? ['check_circle', 'Notifikasi petugas baru aktif di perangkat ini.']
+    : s === 'denied' ? ['warning', 'Notifikasi diblokir di perangkat ini. Izinkan lewat pengaturan notifikasi HP atau browser.']
+      : s === 'unsupported' ? ['warning', PUSH_UNSUPPORTED]
+        : ['how_to_reg', 'Dapatkan notifikasi di perangkat ini saat ada petugas baru yang perlu disetujui.'];
+  return html`<section class="card flex flex-wrap items-center justify-between gap-gutter-md p-gutter-lg" data-push>
+    <p class="flex items-center gap-gutter-sm font-body text-body-md">${icon(ic)}<span>${text}</span></p>
+    ${s === 'default' ? html`<button type="button" class="btn-primary" data-push-on ${busy ? html`disabled` : ''}>${busy ? 'Mengaktifkan…' : 'Aktifkan Notifikasi'}</button>` : ''}
+  </section>`;
+}
+
 export function renderApprovals(el) {
   el = viewRoot(el);
-  let tab = 'menunggu', users = [], stop = null;
+  let tab = 'menunggu', users = [], stop = null, pushBusy = false;
   const picked = new Set();
 
   const draw = () => {
     const all = users.length > 0 && users.every((u) => picked.has(u.id));
     mount(el, adminPage('#/admin/persetujuan', 'Persetujuan Petugas', 'Akun petugas baru perlu disetujui sebelum bisa membuat laporan', html`
+      ${pushBar(pushBusy)}
       <section class="card overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant p-gutter-lg">
           <div role="tablist" class="flex gap-gutter-xs">${TABS.map(([k, label]) => html`<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}"
@@ -62,7 +77,19 @@ export function renderApprovals(el) {
     toast(`${uids.length} petugas ${t.dataset.set === 'disetujui' ? 'disetujui' : 'dinonaktifkan/ditolak'}.`);
   });
 
+  on(el, 'click', '[data-push-on]', async () => {
+    pushBusy = true;
+    draw();
+    try {
+      await enablePush();
+      toast('Notifikasi aktif. Anda akan diberi tahu saat ada petugas baru.');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally { pushBusy = false; draw(); }
+  });
+
   draw();
   load();
+  refreshPush();
   return () => stop?.();
 }

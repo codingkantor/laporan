@@ -1,7 +1,7 @@
 // Service worker Lapor Jejak: aplikasi tetap terbuka tanpa sinyal (blueprint §5).
 // File aplikasi disimpan saat pemasangan, lalu disajikan dari cache sambil diperbarui di latar
 // (deploy baru terpakai pada pembukaan berikutnya, atau lewat tombol sinkron). Naikkan versi setiap deploy.
-const CACHE_VERSION = '1.2.10'; // sama dengan js/version.js dan version.json
+const CACHE_VERSION = '1.2.11'; // sama dengan js/version.js dan version.json
 const APP_CACHE = `lj-app-${CACHE_VERSION}`;
 
 // Setiap file yang dimuat browser wajib ada di sini (diperiksa tests/sw.test.js).
@@ -38,6 +38,7 @@ const FILES = [
   'js/services/idb.js',
   'js/services/images.js',
   'js/services/pdf.js',
+  'js/services/push.js',
   'js/services/session.js',
   'js/services/sync.js',
   'js/services/uploads.js',
@@ -109,4 +110,26 @@ self.addEventListener('fetch', (e) => {
   // Navigasi (rute hash) selalu ke index.html.
   const key = req.mode === 'navigate' ? new URL('index.html', self.registration.scope).href : url.origin + url.pathname;
   e.respondWith(staleWhileRevalidate(req, key));
+});
+
+// Notifikasi push dari Apps Script (pesan data FCM). Selalu ditampilkan: iOS mencabut izin push
+// bila pesan masuk tanpa notifikasi.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data?.json()?.data || {}; } catch { /* isi tidak terbaca: tampilkan notifikasi umum */ }
+  e.waitUntil(self.registration.showNotification(d.title || 'Lapor Jejak', {
+    body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || '#/' },
+  }));
+});
+
+// Ketuk notifikasi: buka halaman tujuan (di jendela aplikasi yang sudah terbuka bila ada).
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || '#/', self.registration.scope).href;
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {
+    const c = list[0];
+    if (!c) return clients.openWindow(url);
+    await c.focus();
+    return c.navigate(url).catch(() => clients.openWindow(url));
+  }));
 });
