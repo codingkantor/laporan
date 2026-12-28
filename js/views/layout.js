@@ -1,6 +1,9 @@
 // Kerangka halaman sesuai mockup Stitch: header biru, navigasi bawah (petugas) dan sidebar (admin).
 import { html, icon } from '../ui.js';
 import { state, isAdmin } from '../state.js';
+import { APP_VERSION } from '../version.js';
+
+const versi = (cls) => html`<p data-versi class="font-body text-body-sm ${cls}">Versi ${APP_VERSION}</p>`;
 
 export const logo = (size = 'w-9 h-9') => html`<img src="icons/icon-192.png" alt="" class="${size} shrink-0 rounded bg-white">`;
 
@@ -74,6 +77,7 @@ function sideNav(active) {
           ${icon(ic, on ? 'icon-fill' : '')}${label}</a>`;
       })}
     </nav>
+    ${versi('mt-auto text-light-primary-container')}
   </aside>`;
 }
 
@@ -86,6 +90,7 @@ export function appPage(active, body, headerOpts) {
     <div class="mx-auto flex min-h-screen w-full min-w-0 max-w-md flex-1 flex-col pb-28 lg:max-w-none">
       <div class="sticky top-0 z-20">${appHeader(headerOpts, nav)}${headerOpts?.below || ''}</div>
       <main class="flex w-full flex-1 flex-col gap-gutter-xl px-gutter-lg py-gutter-lg lg:mx-auto lg:max-w-6xl lg:px-gutter-xl">${body}</main>
+      ${nav ? versi('text-center text-light-on-surface-variant lg:hidden') : ''}
     </div>
     ${nav ? bottomNav(active) : ''}
   </div>`;
@@ -116,7 +121,8 @@ export function adminPage(active, title, subtitle, body) {
       <a href="#/admin" class="flex items-center gap-gutter-md">${logo('w-10 h-10')}
         <div class="flex flex-col"><span class="font-headline text-title-lg">Lapor Jejak</span><span class="text-body-sm text-light-primary-container">Panel Admin BPS</span></div></a>
       <nav class="flex flex-col gap-gutter-xs">${nav}</nav>
-      <div class="mt-auto border-t border-white/20 pt-gutter-lg"><a href="#/" class="btn w-full bg-light-surface-container-lowest text-light-primary">${icon('add_circle')}Buat Laporan Saya</a></div>
+      <div class="mt-auto border-t border-white/20 pt-gutter-lg"><a href="#/" class="btn w-full bg-light-surface-container-lowest text-light-primary">${icon('add_circle')}Buat Laporan Saya</a>
+        ${versi('mt-gutter-md text-light-primary-container')}</div>
     </aside>
     <details class="sticky top-0 z-20 max-h-screen overflow-y-auto bg-light-primary text-light-on-primary lg:hidden">
       <summary class="flex cursor-pointer list-none items-center justify-between px-gutter-lg py-gutter-md">

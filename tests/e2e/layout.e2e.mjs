@@ -66,6 +66,24 @@ test('PC: editor dua kolom, pratinjau PDF di kanan sejak langkah Identitas', asy
   [8, 26, 23, 53, 60].forEach((mm, i) => assert.ok(Math.abs(w[i] - mm / 170) < 0.01, `kolom ${i + 1}: ${w.map((x) => x.toFixed(3))}`));
 });
 
+test('versi aplikasi: PC di kiri bawah menu samping, HP di bawah isi dan tidak tertutup menu', async () => {
+  const { version } = await (await fetch('http://127.0.0.1:5050/version.json')).json();
+  for (const [name, viewport] of [['versipc', { width: 1280, height: 800 }], ['versihp', { width: 400, height: 500 }]]) {
+    const page = await approved(viewport, name);
+    await page.waitForTimeout(1000); // gambar ulang setelah masuk
+    const { teks, v, nav } = await page.evaluate(() => {
+      window.scrollTo(0, document.body.scrollHeight);
+      const box = (sel) => [...document.querySelectorAll(sel)].map((n) => [n, n.getBoundingClientRect()]).filter(([, r]) => r.width);
+      const [[n, r]] = box('[data-versi]'), [[, m]] = box('nav[aria-label="Navigasi utama"]');
+      return { teks: box('[data-versi]').length === 1 && n.textContent, v: r.toJSON(), nav: m.toJSON() };
+    });
+    assert.equal(teks, `Versi ${version}`);
+    if (name === 'versipc') assert.ok(v.right <= 256 && v.bottom > 760 && v.bottom <= 800, JSON.stringify(v));
+    else assert.ok(v.bottom <= nav.top && nav.top - v.bottom < 60, JSON.stringify({ v, nav }));
+    await page.screenshot({ path: `tests/out/${name}.png` });
+  }
+});
+
 test('HP: kotak isian minimal 16px agar tidak zoom saat mengetik', async () => {
   const page = await approved({ width: 400, height: 860 }, 'zoom');
   const sizes = await page.evaluate(() => ['input', 'textarea', 'select'].map((tag) => {
@@ -119,7 +137,12 @@ test('semua halaman: menu/tombol pindah halaman tetap terjangkau setelah digulir
 
   const base = 'http://127.0.0.1:5050/?emulator';
   const inView = async (loc) => {
-    const b = await loc.filter({ visible: true }).first().boundingBox();
+    // null = halaman sedang digambar ulang: ukur lagi. Posisi yang salah tetap gagal.
+    let b = null;
+    for (let i = 0; i < 20 && !b; i++) {
+      b = await loc.filter({ visible: true }).first().boundingBox();
+      if (!b) await page.waitForTimeout(100);
+    }
     return !!b && b.y >= 0 && b.y + b.height <= page.viewportSize().height;
   };
   const scrolled = async (hash) => {
