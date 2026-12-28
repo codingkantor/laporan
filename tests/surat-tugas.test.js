@@ -207,3 +207,17 @@ test('P40 pembebanan is copied as written, whatever its form', () => {
   assert.equal(p('Pembebanan : WA 8130 BMA 007 005 524113 Namrole, 1 Agustus 2026'), 'WA 8130 BMA 007 005 524113');
   assert.equal(p('Pembebanan :\nNamrole, 1 Agustus 2026'), null);
 });
+
+// Dari layar pengguna (T-158): OCR menulis kolom label sebelum "Memberi Tugas", nilainya sesudahnya.
+test('P40 label column before "Memberi Tugas", values after it: the marker is never the name', () => {
+  const v = isian('Budi Mahulete'), L4 = 'Kepada\nUntuk\nWaktu Pelaksanaan\nPembebanan\n';
+  const nama = (s) => parseSuratTugas(`${MENIMBANG}${s}\n${SIGN}`).nama;
+  assert.equal(nama(`${L4}Memberi Tugas\n${v.join('\n')}`), 'Budi Mahulete');
+  assert.equal(nama(`${L4}Memberi Tugas\n${v.map((x) => `: ${x}`).join('\n')}`), 'Budi Mahulete');
+  assert.equal(nama(`${L4}Memberi Tugas\n:\n:\n:\n:\n${v.join('\n')}`), 'Budi Mahulete');
+  assert.equal(nama(`${L4}:\n:\n:\n:\nMemberi Tugas\n${v.join('\n')}`), 'Budi Mahulete');
+  assert.equal(nama(`${L4}${v.join('\n')}\nMemberi Tugas`), 'Budi Mahulete', 'marker last');
+  assert.equal(nama(`${L4}Memberi Tugas\n${v.slice(1).join('\n')}`), null, 'name not read: not guessed');
+  const t109 = `${T109_LABELS}${T109_HEAD}Johan Latuconsina\nMitra BPS\n${v.slice(1).join('\n')}`;
+  assert.equal(parseSuratTugas(t109).nama, 'Johan Latuconsina');
+});

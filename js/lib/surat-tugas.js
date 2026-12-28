@@ -20,6 +20,9 @@ function first(re, t, group = 1) {
 const LABEL = String.raw`(?:Nama|Kepada|Jabatan|NIP|Pangkat(?:\s*\/\s*Gol(?:ongan)?)?|Golongan|Tujuan\s*\/\s*Tugas|Untuk|Waktu\s+Pelaksanaan|Pembebanan)(?![A-Za-z])`;
 const barisDari = (text) => String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
+// Kalimat surat lain yang bisa menempati tempat nama bila susunan OCR berubah.
+const BUKAN_NAMA = /^(?:Memberi|Melakukan|Kepala|Badan|Kabupaten|Yang|Surat|Nomor|Menimbang|Mengingat|Namrole)(?![A-Za-z])/i;
+
 // Nama = isian "Nama" (atau "Kepada") sesudah "Memberi tugas (kepada)". Bila label terpisah dari nilai:
 // isian pertama sesudah deretan label, karena Nama/Kepada selalu baris pertama tabel.
 function bacaNama(text) {
@@ -32,15 +35,19 @@ function bacaNama(text) {
   };
   // Penanda ikut membawa "Kepada :" bila sebaris dengan isinya; karena itu juga dicari dari "kepada" itu.
   const sesudah = penanda && text.slice(penanda.index + penanda[0].length);
-  const tabel = (penanda && (cari(barisDari(sesudah)) ?? cari(barisDari(penanda[0].replace(/^Memberi[ \t]+Tugas/i, '') + sesudah))))
-    ?? cari(barisDari(text));
-  if (!tabel) return null;
-  const awal = tabel.match(new RegExp(`^(?:[\\s:-]|${LABEL})+`, 'i'))[0];
-  // Nilai yang sebaris dengan label lain ("Jabatan : Mitra BPS") milik label itu: nama memang kosong.
-  if (new RegExp(`(?:Jabatan|NIP|Pangkat.*|Golongan|Tugas|Untuk|Pelaksanaan)[ \\t:-]*$`, 'i').test(awal)) return null;
-  const nama = tabel.slice(awal.length).split('\n')[0]
-    .replace(new RegExp(`\\s+${LABEL}.*$`, 'i'), '').replace(/\s+[A-Za-z/.]+\s*:.*$/, '').replace(/\s*:.*$/, '').trim();
-  return !nama || /\d/.test(nama) || nama.length > 60 ? null : nama;
+  const isi = (tabel) => {
+    const awal = tabel.match(new RegExp(`^(?:[\\s:-]|${LABEL})*`, 'i'))[0];
+    // Nilai yang sebaris dengan label lain ("Jabatan : Mitra BPS") milik label itu: nama memang kosong.
+    if (new RegExp(`(?:Jabatan|NIP|Pangkat.*|Golongan|Tugas|Untuk|Pelaksanaan)[ \\t:-]*$`, 'i').test(awal)) return null;
+    const nama = tabel.slice(awal.length).split('\n')[0]
+      .replace(new RegExp(`\\s+${LABEL}.*$`, 'i'), '').replace(/\s+[A-Za-z/.]+\s*:.*$/, '').replace(/\s*:.*$/, '').trim();
+    return !nama || /\d/.test(nama) || nama.length > 60 || BUKAN_NAMA.test(nama) ? null : nama;
+  };
+  const tabel = penanda && (cari(barisDari(sesudah)) ?? cari(barisDari(penanda[0].replace(/^Memberi[ \t]+Tugas/i, '') + sesudah)));
+  if (tabel) return isi(tabel);
+  // Kolom label bisa ditulis OCR sebelum "Memberi Tugas" dan nilainya sesudahnya (T-158).
+  const semua = cari(barisDari(text));
+  return semua && ((penanda && isi(barisDari(sesudah).join('\n'))) || isi(semua));
 }
 
 // Pembebanan ditulis apa adanya. Bila label terpisah dari nilai: baris sesudah tanggal pelaksanaan
