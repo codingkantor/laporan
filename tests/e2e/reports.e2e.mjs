@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { setup, newPage, signIn, ownerSet, ownerGet, fakeGateway } from './helpers.mjs';
+import { setup, newPage, signIn, ownerSet, ownerGet, waitDoc, fakeGateway } from './helpers.mjs';
 
 let env, page;
 const calls = [];
@@ -19,6 +19,7 @@ before(async () => {
     calls.push(b);
     if (b.action === 'getFile') return { base64: Buffer.from('%PDF-1.4 tes').toString('base64'), mimeType: 'application/pdf' };
     if (b.action === 'deleteFiles') return { trashed: b.driveFileIds.length };
+    if (b.action === 'uploadPdf' && b.reportId === 'r5') return { driveFileId: b.driveFileId };
     return {};
   });
   await page.getByText('Masuk Petugas Lapangan').waitFor();
@@ -100,4 +101,43 @@ test('kartu: judul bertahun, unduh PDF di pojok kanan atas, Salin dan Kirim di b
   await page.getByText('Isi Otomatis dari Surat Tugas').waitFor();
   assert.equal(await page.locator('[data-field=kegiatan]').inputValue(), 'Melakukan Pendataan KSA Tahun 2026');
   assert.equal(await page.locator('[data-field=nomorSurat]').inputValue(), '');
+});
+
+test('laporan selesai yang diedit: Perbarui PDF di kartu dan editor menimpa file di Drive tanpa mengunduh', async () => {
+  const uid = await page.evaluate(() => import('/js/firebase.js').then((m) => m.auth.currentUser.uid));
+  await ownerSet('reports/r5', base(uid, { namaSurvei: 'Laporan Lima', pdfFileId: 'drive-pdf-5', updatedAt: new Date() }));
+  let unduhan = 0;
+  page.on('download', () => { unduhan++; });
+  const kirim = () => calls.filter((c) => c.action === 'uploadPdf' && c.reportId === 'r5');
+  const status = (s) => waitDoc('reports/r5', (d) => d.fields.status.stringValue === s);
+  const terkirim = async (n) => { for (let i = 0; i < 50 && kirim().length < n; i++) await page.waitForTimeout(200); assert.equal(kirim().length, n); };
+
+  await page.goto('http://127.0.0.1:5050/?emulator#/laporan');
+  const card = page.locator('[data-report="r5"]');
+  await card.getByText('PDF perlu diperbarui').waitFor();
+  await page.setViewportSize({ width: 360, height: 800 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'kartu muat di layar HP');
+  await card.screenshot({ path: 'tests/out/p49kartu.png' });
+  await card.getByRole('button', { name: 'Perbarui PDF' }).click();
+  await page.getByRole('button', { name: 'Tetap buat PDF' }).click();
+  await status('selesai');
+  await card.getByText('PDF perlu diperbarui').waitFor({ state: 'detached' });
+  await terkirim(1);
+  assert.equal(kirim()[0].driveFileId, 'drive-pdf-5', 'menimpa file yang sama');
+
+  // Editor: dari kolom yang baru diubah langsung menekan tombol; ketukannya tidak boleh hilang.
+  await page.goto('http://127.0.0.1:5050/?emulator#/laporan/r5/edit');
+  await page.locator('[data-goto="3"]').click();
+  await page.locator('[data-ttd=kotaTtd]').fill('Leksula');
+  await page.locator('[data-ttd=kotaTtd]').blur();
+  await page.locator('[data-pdf-state]').getByText('PDF perlu diperbarui').waitFor();
+  await status('draft');
+  await page.screenshot({ path: 'tests/out/p49editor.png' });
+  await page.locator('[data-ttd=kotaTtd]').fill('Namrole');
+  await page.getByRole('button', { name: 'Perbarui PDF' }).click();
+  await page.getByRole('button', { name: 'Tetap buat PDF' }).click();
+  await page.locator('[data-pdf-state]').getByText('PDF tersimpan di Drive').waitFor();
+  await status('selesai');
+  await terkirim(2);
+  assert.equal(unduhan, 0, 'tidak mengunduh ke perangkat');
 });

@@ -17,7 +17,8 @@ const report = (userId, userName, over) => ({
 before(async () => {
   env = await setup();
   ({ page, ctx } = await newPage(env.browser));
-  await fakeGateway(page, (b) => { calls.push(b); return b.action === 'getFile' ? { base64: Buffer.from('%PDF-1.4').toString('base64'), mimeType: 'application/pdf' } : {}; });
+  await fakeGateway(page, (b) => { calls.push(b); return b.action === 'getFile' ? { base64: Buffer.from('%PDF-1.4').toString('base64'), mimeType: 'application/pdf' }
+    : b.action === 'pdfFolderUrl' ? { url: 'http://127.0.0.1:5050/version.json?folder' } : {}; });
   await page.getByText('Masuk Petugas Lapangan').waitFor();
   adminUid = await signIn(page, 'admin@example.com', 'admin');
   await ownerSet('config/admins', { uids: [adminUid] });
@@ -125,6 +126,21 @@ test('pantau laporan: gagal memuat tampil sebagai galat di tabel, bukan "Tidak a
     await page.waitForTimeout(500);
   }
   assert.equal(await page.getByText('Tidak ada laporan untuk filter ini.').count(), 1);
+});
+
+test('pantau laporan: tombol Folder PDF membuka folder di tab baru; muat di layar HP', async () => {
+  await page.goto(`${URL0}/admin`);
+  const btn = page.getByRole('button', { name: 'Folder PDF' });
+  const b = await btn.boundingBox();
+  assert.ok(b.x >= 0 && b.x + b.width <= 400, JSON.stringify(b));
+  await page.screenshot({ path: 'tests/out/p48hp.png' });
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.screenshot({ path: 'tests/out/p48pc.png' });
+  await page.setViewportSize({ width: 400, height: 860 });
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), btn.click()]);
+  await popup.waitForURL(/version\.json\?folder$/);
+  assert.equal(calls.at(-1).action, 'pdfFolderUrl');
+  await popup.close();
 });
 
 test('kelola admin: admin terakhir tidak bisa dicabut; tambah lalu cabut', async () => {

@@ -4,14 +4,14 @@ import { state } from '../state.js';
 import { formatTanggalTugas } from '../lib/dates.js';
 import { formatTempatTugas, judulLaporan } from '../lib/text.js';
 import { pdfFileName, JENIS } from '../lib/filename.js';
-import { watchMyReports, deleteReport } from '../services/data.js';
+import { watchMyReports, deleteReport, markDone } from '../services/data.js';
 import { callGateway } from '../services/gateway.js';
 import { allItems } from '../services/idb.js';
 import { purgeReport, pendingDeletesFor, getPdfBlob } from '../services/uploads.js';
 import { paginate, untukOrangLain } from '../lib/report-model.js';
 import { appPage } from './layout.js';
 import { copyToMine, sendToPetugas } from './report-share.js';
-import { savePdf } from './step-pratinjau.js';
+import { savePdf, pdfUsang, chipUsang } from './step-pratinjau.js';
 
 export { JENIS };
 export const reportTitle = judulLaporan;
@@ -32,6 +32,7 @@ export async function pendingByReport() {
 export function statusChips(r, pending) {
   return html`<div class="flex flex-wrap gap-gutter-xs">
     ${r.status === 'selesai' ? html`<span class="chip-done">Selesai</span>` : html`<span class="chip-draft">Draft</span>`}
+    ${pdfUsang(r) ? chipUsang() : ''}
     ${pending?.error ? html`<span class="chip-error">${icon('warning', 'text-[14px]')}Gagal unggah: ${pending.error}</span>`
       : pending ? html`<span class="chip-wait">${icon('schedule', 'text-[14px]')}${state.online ? `Mengunggah ${pending.count} file` : `${pending.count} file menunggu sinyal`}</span>`
       : r.status === 'selesai' && r.pdfFileId ? html`<span class="chip-done">${icon('cloud_done', 'text-[14px]')}Tersimpan di Drive</span>` : ''}
@@ -52,6 +53,7 @@ export function reportCard(r, pending, { full = false } = {}) {
     <p class="font-body text-body-sm text-light-on-surface-variant">${JENIS[r.jenis] || ''} • ${tanggal}</p>
     <div class="flex flex-wrap justify-end gap-gutter-sm border-t border-light-outline-variant pt-gutter-sm">
       ${full || draft ? html`<button type="button" data-act="hapus" class="btn-sm btn text-light-error hover:bg-light-error-container">${icon('delete', 'text-[18px]')}Hapus</button>` : ''}
+      ${pdfUsang(r) ? html`<button type="button" data-act="perbarui" class="btn-sm btn-tonal">${icon('cloud_upload', 'text-[18px]')}Perbarui PDF</button>` : ''}
       <button type="button" data-act="salin" class="btn-sm btn-tonal">${icon('playlist_add', 'text-[18px]')}Salin</button>
       <button type="button" data-act="kirim" class="btn-sm btn-tonal">${icon('person_add', 'text-[18px]')}Kirim</button>
       ${!draft || full ? html`<a href="#/laporan/${r.id}" class="btn-sm btn-tonal">${icon('visibility', 'text-[18px]')}Lihat</a>` : ''}
@@ -99,6 +101,13 @@ export function bindCardActions(root, getReports) {
     if (!r || t.disabled) return;
     t.disabled = true;
     downloadReportPdf(r).finally(() => { t.disabled = false; });
+  });
+  on(root, 'click', '[data-act=perbarui]', (e, t) => {
+    const r = find(t);
+    if (!r || t.disabled) return;
+    t.disabled = true;
+    savePdf(r, () => markDone(r.id).catch((err) => console.error('Gagal menandai laporan selesai:', err)), { download: false })
+      .finally(() => { t.disabled = false; });
   });
   on(root, 'click', '[data-act=hapus]', (e, t) => { const r = find(t); if (r) removeReport(r); });
   on(root, 'click', '[data-act=salin]', (e, t) => { const r = find(t); if (r) copyToMine(r); });

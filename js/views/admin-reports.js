@@ -3,11 +3,24 @@ import { html, icon, mount, on, toast } from '../ui.js';
 import { formatTanggalTugas } from '../lib/dates.js';
 import { listReportsAdmin, watchUsers } from '../services/data.js';
 import { getPdfBlob } from '../services/uploads.js';
+import { callGateway } from '../services/gateway.js';
 import { adminPage, viewRoot } from './layout.js';
 import { JENIS, reportTitle } from './reports-list.js';
 
 // Filter bertahan selama aplikasi terbuka (kembali dari "Lihat" tidak mengulang dari awal).
 const filter = { bulan: '', jenis: '', status: '', userId: '', survei: '' };
+
+// Buka alamat dari getUrl di tab baru; tabnya dibuka saat klik agar tidak diblokir browser.
+async function bukaTab(getUrl, gagal) {
+  const tab = window.open('', '_blank');
+  try {
+    const url = await getUrl();
+    if (tab) tab.location.href = url; else window.open(url, '_blank');
+  } catch (err) {
+    tab?.close();
+    toast(`${gagal}: ${err.message}`, 'error');
+  }
+}
 
 export function renderAdminReports(el) {
   el = viewRoot(el);
@@ -50,7 +63,7 @@ export function renderAdminReports(el) {
             <button type="button" data-retry class="btn-sm btn-tonal">Coba lagi</button></div>`
           : !shown.length ? html`<p class="p-gutter-lg text-center text-light-on-surface-variant">${more ? 'Belum ada yang cocok di laporan yang sudah dimuat. Tekan Muat lagi.' : 'Tidak ada laporan untuk filter ini.'}</p>` : ''}
         ${more && !loading && !error ? html`<div class="border-t border-light-outline-variant p-gutter-md text-center"><button type="button" data-more class="btn-outline">Muat lagi</button></div>` : ''}
-      </section>`));
+      </section>`, html`<button type="button" data-folder-pdf class="btn-sm btn-tonal whitespace-nowrap">Folder PDF</button>`));
   };
 
   const load = async (append = false) => {
@@ -82,19 +95,15 @@ export function renderAdminReports(el) {
     const s = el.querySelector('[data-f=survei]'); s.focus(); s.setSelectionRange(s.value.length, s.value.length);
   });
   on(el, 'click', '[data-more]', () => load(true));
-  on(el, 'click', '[data-pdf]', async (e, t) => {
+  on(el, 'click', '[data-pdf]', (e, t) => {
     const r = items.find((x) => x.id === t.closest('[data-report]').dataset.report);
-    const tab = window.open('', '_blank'); // dibuka saat klik agar tidak diblokir browser
-    try {
-      const blob = await getPdfBlob(r);
-      const url = URL.createObjectURL(blob);
-      if (tab) tab.location.href = url; else window.open(url, '_blank');
+    bukaTab(async () => {
+      const url = URL.createObjectURL(await getPdfBlob(r));
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (err) {
-      tab?.close();
-      toast(`Gagal membuka PDF: ${err.message}`, 'error');
-    }
+      return url;
+    }, 'Gagal membuka PDF');
   });
+  on(el, 'click', '[data-folder-pdf]', () => bukaTab(async () => (await callGateway('pdfFolderUrl')).url, 'Gagal membuka folder PDF'));
 
   const stop = watchUsers('disetujui', (list) => { users = list.sort((a, b) => a.fullName.localeCompare(b.fullName)); draw(); });
   load();

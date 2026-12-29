@@ -103,6 +103,10 @@ export const setDriveFile = (reportId, photoId, fileId, folderId) =>
 export const setPdfFile = (reportId, fileId) =>
   updateDoc(doc(db, 'reports', reportId), { pdfFileId: fileId, pdfUpdatedAt: serverTimestamp() });
 
+// PDF dibuat ulang dari kartu: hanya status yang ditulis, isi laporan tidak disentuh.
+export const markDone = (reportId) =>
+  updateDoc(doc(db, 'reports', reportId), { status: 'selesai', updatedAt: serverTimestamp() });
+
 export function watchReport(id, cb) {
   return onSnapshot(doc(db, 'reports', id), (s) => cb(s.exists() ? { id: s.id, ...s.data() } : null),
     (e) => { logErr('membaca laporan')(e); cb(null); });

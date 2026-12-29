@@ -62,6 +62,8 @@ export function mountEditor(el, reportId) {
       mutate(report);
       edited = dirty = true;
       if (report.status === 'selesai' && !keepStatus) report.status = 'draft';
+      const chip = el.querySelector('[data-pdf-state]');
+      if (chip) chip.innerHTML = String(pratinjau.pdfState(report));
       if (now) persist.flush(); else persist();
       if (redraw) draw(); else refreshSide();
     },

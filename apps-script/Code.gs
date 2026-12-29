@@ -416,6 +416,12 @@ var ACTIONS = {
     return { base64: Utilities.base64Encode(bytes), mimeType: type.split(';')[0] };
   },
 
+  // Alamat folder PDF untuk tombol "Folder PDF" admin. Izin membuka folder tetap diatur Drive.
+  pdfFolderUrl: function (b, ctx) {
+    if (!isAdmin(ctx)) fail('FORBIDDEN', 'Hanya admin');
+    return { url: withLock(function () { return folderPath(['PDF']); }).getUrl() };
+  },
+
   savePushToken: function (b, ctx) {
     if (!isAdmin(ctx)) fail('FORBIDDEN', 'Hanya admin');
     var token = String(b.token || '');

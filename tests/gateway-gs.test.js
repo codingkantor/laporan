@@ -14,7 +14,7 @@ function makeDrive() {
   const folder = (name, parent = null) => {
     const f = {
       id: `fo${++seq}`, name, parent, children: [], files: [], desc: '',
-      getId: () => f.id, getName: () => f.name, setName: (n) => { f.name = n; },
+      getId: () => f.id, getUrl: () => `https://drive.google.com/drive/folders/${f.id}`, getName: () => f.name, setName: (n) => { f.name = n; },
       getDescription: () => f.desc, setDescription: (d) => { f.desc = d; },
       getFiles: () => iter(f.files.filter((x) => !x.trashed)),
       moveTo: (to) => { f.parent.children = f.parent.children.filter((c) => c !== f); to.children.push(f); f.parent = to; },
@@ -386,6 +386,15 @@ test('listFolder: private or photo-less folder, foreign link and pending user ar
   const { call } = makeEnv(base);
   assert.equal(call({ action: 'listFolder', idToken: 't1', url: `https://drive.google.com.evil.test/drive/folders/${FOLDER}` }).code, 'BAD_REQUEST');
   assert.equal(call({ action: 'listFolder', idToken: 't2', url }).code, 'NOT_APPROVED');
+});
+
+test('pdfFolderUrl: only admins get the address of the one PDF folder', () => {
+  const { call, drive } = makeEnv(base);
+  assert.equal(call({ action: 'pdfFolderUrl', idToken: 't1' }).code, 'FORBIDDEN');
+  assert.equal(call({ action: 'pdfFolderUrl', idToken: 't2' }).code, 'NOT_APPROVED');
+  const { url } = call({ action: 'pdfFolderUrl', idToken: 'ta' });
+  assert.equal(call({ action: 'pdfFolderUrl', idToken: 'ta' }).url, url);
+  assert.deepEqual(drive.root.children.map((f) => [f.name, f.getUrl()]), [['PDF', url]]);
 });
 
 // ── Notifikasi push admin: petugas baru menunggu persetujuan ───────────

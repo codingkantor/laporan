@@ -52,14 +52,19 @@ export function a4(r, profile) {
   </div>`;
 }
 
+// Sudah punya PDF di Drive lalu diedit (status kembali draft): PDF itu versi lama.
+export const pdfUsang = (r) => r.status !== 'selesai' && !!r.pdfFileId;
+export const chipUsang = () => html`<span class="chip-wait">${icon('warning', 'text-[14px]')}PDF perlu diperbarui</span>`;
+
+export const pdfState = (r) => r.status === 'selesai'
+    ? (r.pdfFileId ? html`<span class="chip-done">${icon('cloud_done', 'text-[14px]')}PDF tersimpan di Drive</span>` : html`<span class="chip-wait">${icon('cloud_upload', 'text-[14px]')}PDF menunggu diunggah</span>`)
+    : pdfUsang(r) ? chipUsang() : html`<span class="chip-draft">Draft</span>`;
+
 export function view(ctx) {
   const r = ctx.report;
   const warnings = validateReport(r);
-  const pdfState = r.status === 'selesai'
-    ? (r.pdfFileId ? html`<span class="chip-done">${icon('cloud_done', 'text-[14px]')}PDF tersimpan di Drive</span>` : html`<span class="chip-wait">${icon('cloud_upload', 'text-[14px]')}PDF menunggu diunggah</span>`)
-    : html`<span class="chip-draft">Draft</span>`;
   return html`<section id="pratinjau" class="flex scroll-mt-32 flex-col gap-gutter-md">
-    <div class="flex items-center justify-between gap-gutter-sm"><h2 class="font-headline text-title-lg">Pratinjau Dokumen PDF A4</h2>${pdfState}</div>
+    <div class="flex items-center justify-between gap-gutter-sm"><h2 class="font-headline text-title-lg">Pratinjau Dokumen PDF A4</h2><span data-pdf-state>${pdfState(r)}</span></div>
     ${warnings.length ? html`<div class="rounded bg-light-warning-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-warning-container">
       <p class="flex items-center gap-gutter-xs font-label text-label-md">${icon('warning', 'text-[18px]')}Periksa sebelum membuat PDF</p>
       <ul class="ml-gutter-lg list-disc">${warnings.map((w) => html`<li>${w}</li>`)}</ul></div>` : ''}
@@ -71,7 +76,12 @@ export function view(ctx) {
   </section>`;
 }
 
-export const barAction = () => html`<button type="button" data-act="pdf" class="btn-primary flex-1">${icon('download', 'text-[20px]')}Unduh & Simpan PDF</button>`;
+// Kedua tombol tampil sejak PDF ada di Drive, bukan baru setelah diedit: tombol yang berganti saat kolom isian
+// ditinggalkan akan menelan ketukan pada tombol itu.
+export const barAction = ({ report: r }) => r.pdfFileId
+  ? html`<button type="button" data-act="pdf" aria-label="Unduh & Simpan PDF" title="Unduh & Simpan PDF" class="btn-tonal">${icon('download', 'text-[20px]')}</button>
+    <button type="button" data-act="perbarui" class="btn-primary flex-1">${icon('cloud_upload', 'text-[20px]')}Perbarui PDF</button>`
+  : html`<button type="button" data-act="pdf" class="btn-primary flex-1">${icon('download', 'text-[20px]')}Unduh & Simpan PDF</button>`;
 
 export function bind(root, ctx) {
   on(root, 'change', '[data-ttd]', (e, t) => {
@@ -79,17 +89,18 @@ export function bind(root, ctx) {
     root.querySelector('[data-a4]').innerHTML = String(a4(ctx.report, state.profile));
     loadThumbs(root.querySelector('[data-a4]'), ctx);
   });
-  on(root, 'click', '[data-act=pdf]', (e, t) => {
+  on(root, 'click', '[data-act=pdf], [data-act=perbarui]', (e, t) => {
     t.disabled = true;
-    makePdf(ctx).finally(() => { if (t.isConnected) t.disabled = false; });
+    makePdf(ctx, { download: t.dataset.act === 'pdf' }).finally(() => { if (t.isConnected) t.disabled = false; });
   });
 }
 
-const makePdf = (ctx) => savePdf(ctx.report, () => ctx.change((x) => { x.status = 'selesai'; }, { keepStatus: true, now: true, redraw: true }));
+const makePdf = (ctx, opts) => savePdf(ctx.report, () => ctx.change((x) => { x.status = 'selesai'; }, { keepStatus: true, now: true, redraw: true }), opts);
 
-// Buat PDF dari data terkini, unduh, lalu kirim ke Drive kantor (dipakai editor dan tombol Unduh PDF di kartu).
-// onMade dipanggil setelah PDF diunduh, sebelum dikirim.
-export async function savePdf(r, onMade) {
+// Buat PDF dari data terkini, unduh, lalu kirim ke Drive kantor (dipakai editor dan tombol PDF di kartu).
+// download: false = "Perbarui PDF", hanya mengganti file di Drive.
+// onMade dipanggil setelah PDF aman di antrean, agar laporan tidak ditandai selesai bila penyimpanan HP penuh.
+export async function savePdf(r, onMade, { download = true } = {}) {
   const warnings = validateReport(r);
   if (warnings.length && !(await confirmDialog(`Masih ada yang perlu diperiksa:\n• ${warnings.join('\n• ')}\n\nTetap buat PDF?`, { ok: 'Tetap buat PDF' }))) return;
 
@@ -110,9 +121,10 @@ export async function savePdf(r, onMade) {
   const blob = generatePdf(r, state.profile, images, { jsPDF: window.jspdf.jsPDF, autoTable: window.autoTable });
   const fileName = pdfFileName(r);
 
-  downloadBlob(blob, fileName);
+  if (download) downloadBlob(blob, fileName);
 
+  try { await queuePdf(r, blob, fileName); } catch (e) { toast(`PDF gagal disimpan untuk dikirim ke Drive: ${e.message}`, 'error'); return; }
   onMade?.();
-  await queuePdf(r, blob, fileName);
-  toast(navigator.onLine ? 'PDF diunduh dan sedang dikirim ke Drive kantor.' : 'PDF diunduh. Akan dikirim ke Drive kantor saat ada sinyal.');
+  const done = download ? 'PDF diunduh' : 'PDF diperbarui';
+  toast(navigator.onLine ? `${done} dan sedang dikirim ke Drive kantor.` : `${done}. Akan dikirim ke Drive kantor saat ada sinyal.`);
 }

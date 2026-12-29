@@ -109,7 +109,8 @@ export let pendingCount = 0;
 export const setPendingCount = (n) => { pendingCount = n; document.querySelectorAll('[data-pending-badge]').forEach((b) => { b.textContent = n; b.hidden = !n; }); };
 
 // Halaman admin: sidebar di layar lebar, menu lipat di HP. Keduanya tetap di layar saat daftar panjang digulir.
-export function adminPage(active, title, subtitle, body) {
+// action (opsional): tombol di kiri tombol sinkron.
+export function adminPage(active, title, subtitle, body, action = '') {
   const nav = html`${ADMIN_NAV.map(([href, ic, label, badge]) => {
     const on = href === active;
     return html`<a href="${href}" class="flex items-center gap-gutter-md rounded px-gutter-md py-gutter-sm font-label text-label-lg ${on ? 'bg-light-secondary text-light-on-secondary' : 'text-light-on-primary hover:bg-white/10'}">
@@ -133,7 +134,7 @@ export function adminPage(active, title, subtitle, body) {
       <header class="flex items-start justify-between gap-gutter-md border-b border-light-outline-variant bg-light-surface-container-lowest px-gutter-xl py-gutter-lg">
         <div><h1 class="font-headline text-headline-md">${title}</h1>
           <p class="text-body-sm text-light-on-surface-variant">${subtitle}</p></div>
-        ${syncButton('text-light-primary hover:bg-light-surface-container')}
+        <div class="flex shrink-0 items-center gap-gutter-sm">${action}${syncButton('text-light-primary hover:bg-light-surface-container')}</div>
       </header>
       <main class="flex flex-col gap-gutter-xl p-gutter-lg lg:p-gutter-xl">${body}</main>
     </div>
